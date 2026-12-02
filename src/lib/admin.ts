@@ -70,7 +70,7 @@ const FLASH: Record<string, string> = {
   'bad-dates': 'The end time must be after the start time.',
   'last-owner': 'You can’t remove the only owner.',
   emailed: 'Email sent.',
-  'email-off': 'Emails can’t be sent yet: the email service isn’t connected. It gets set up when the site goes live.',
+  'email-off': 'Emails can’t be sent yet: the email service isn’t connected. Add your Resend key in Cloudflare (RESEND_API_KEY) to turn it on.',
   'email-failed': 'The email couldn’t be sent. Try again in a minute.',
   'test-sent': 'Test email sent. Check your inbox (and the spam folder, just in case).',
   'campaign-started': 'Sending has started. You can leave this page: it carries on by itself.',
