@@ -3,6 +3,7 @@
  * /api/selar/webhook. Zapier lets the owner map fields to any names, so we
  * accept a few common spellings and keep the raw payload for audit.
  */
+import { subscribe } from './db';
 export interface SelarSale {
   reference: string;
   product: string;
@@ -72,6 +73,8 @@ export async function recordSelarSale(db: D1Database, s: SelarSale): Promise<num
     .prepare('INSERT INTO order_items (order_id, product_id, product_name, unit_price_kobo, quantity) VALUES (?, ?, ?, ?, ?)')
     .bind(row.id, product.id, product.name, unit, s.quantity)
     .run();
+  // Buyers join the email list so campaigns and blog emails reach them (they can unsubscribe from any email).
+  await subscribe(db, s.email, s.name, 'selar');
   return row.id;
 }
 

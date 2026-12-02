@@ -7,6 +7,7 @@ import { IMAGE_ACCEPT, isUpload, saveImage } from '../../../lib/media';
 interface PostRow {
   id: number; slug: string; title: string; excerpt: string; body_md: string; cover_key: string | null; banner_key: string | null;
   author: string; status: string; published_at: string | null; updated_at: string;
+  email_subscribers: number; emailed_at: string | null;
 }
 const db = env.DB;
 const isNew = Astro.params.id === 'new';
@@ -25,6 +26,7 @@ let v = {
   author: post?.author ?? (Astro.locals.admin?.name || 'Juice It Out'),
   mode: !post || post.status !== 'published' ? 'draft' : post.published_at && post.published_at > nowIso() ? 'schedule' : 'publish',
   when: toLocalInput(post?.published_at),
+  email: post ? post.email_subscribers === 1 : true,
 };
 
 if (Astro.request.method === 'POST') {
@@ -41,6 +43,7 @@ if (Astro.request.method === 'POST') {
     author: str(form, 'author', 100) || 'Juice It Out',
     mode: ['draft', 'publish', 'schedule'].includes(str(form, 'mode', 10)) ? str(form, 'mode', 10) : 'draft',
     when: str(form, 'when', 20),
+    email: form.get('email_subscribers') === 'on',
   };
   const coverFile = form.get('cover');
   let cover = post?.cover_key ?? null;
@@ -72,17 +75,17 @@ if (Astro.request.method === 'POST') {
     if (v.mode === 'schedule') publishedAt = fromLocalInput(v.when);
     else if (v.mode === 'publish') publishedAt = post?.status === 'published' && publishedAt && publishedAt <= nowIso() ? publishedAt : nowIso();
     else publishedAt = null;
-    const vals = [v.slug, v.title, v.excerpt, v.body_md, cover, banner, v.author, status, publishedAt];
+    const vals = [v.slug, v.title, v.excerpt, v.body_md, cover, banner, v.author, status, publishedAt, v.email ? 1 : 0];
     let savedId = post?.id;
     if (post) {
       await db.prepare(
-        `UPDATE posts SET slug=?, title=?, excerpt=?, body_md=?, cover_key=?, banner_key=?, author=?, status=?, published_at=?,
+        `UPDATE posts SET slug=?, title=?, excerpt=?, body_md=?, cover_key=?, banner_key=?, author=?, status=?, published_at=?, email_subscribers=?,
            updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`,
       ).bind(...vals, post.id).run();
     } else {
       const row = await db.prepare(
-        `INSERT INTO posts (slug, title, excerpt, body_md, cover_key, banner_key, author, status, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO posts (slug, title, excerpt, body_md, cover_key, banner_key, author, status, published_at, email_subscribers)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       ).bind(...vals).first<{ id: number }>();
       savedId = row!.id;
     }
@@ -144,6 +147,14 @@ const live = post?.status === 'published' && post.published_at && post.published
             <input id="when" name="when" type="datetime-local" value={v.when} />
           </div>
         </fieldset>
+        {post?.emailed_at ? (
+          <p class="small emailed">✉️ {post.email_subscribers ? `Emailed to subscribers ${fmtDate(post.emailed_at)}.` : 'Not emailed to subscribers.'}</p>
+        ) : (
+          <label class="check notify">
+            <input type="checkbox" name="email_subscribers" checked={v.email} />
+            <span>Email everyone on the list (subscribers and buyers) when this post goes live</span>
+          </label>
+        )}
         <button class="abtn save" type="submit">Save</button>
         {post && <p class="small muted">Last saved {fmtDate(post.updated_at)}</p>}
       </section>
@@ -212,6 +223,8 @@ const live = post?.status === 'published' && post.published_at && post.published
   }
   .toolbar button:hover, .img-btn:hover { background: var(--lime); }
   [data-body] { font: 400 16px/1.7 var(--font-body) !important; min-height: 360px; }
+  .notify { align-items: flex-start; margin-bottom: 14px; }
+  .emailed { margin: 0 0 14px; }
   .modes { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
   .when { margin: 4px 0 0 26px; }
   .modes:not(:has(input[value='schedule']:checked)) .when { display: none; }
