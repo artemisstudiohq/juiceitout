@@ -22,6 +22,8 @@ export interface CatalogueItem {
   description: string;
   features: string[];
   comingSoon: boolean;
+  /** Keep showing the product shot while it's coming soon (instead of the "Coming Soon" card). */
+  showArtWhileSoon?: boolean;
   /** Price for display only, used while a product is coming soon. */
   displayPrice: string;
 }
@@ -121,6 +123,7 @@ export const catalogue: CatalogueItem[] = [
       'Ideal for creatives, planners, and innovators',
     ],
     comingSoon: true, // Not on Selar yet (Prince, 2026-12-02).
+    showArtWhileSoon: true,
     displayPrice: '₦3,500.00',
   },
 ];
