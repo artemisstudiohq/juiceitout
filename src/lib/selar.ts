@@ -75,6 +75,7 @@ export async function recordSelarSale(db: D1Database, s: SelarSale): Promise<num
     .run();
   // Buyers join the email list so campaigns and blog emails reach them (they can unsubscribe from any email).
   await subscribe(db, s.email, s.name, 'selar');
+  await db.prepare('UPDATE subscribers SET is_buyer = 1 WHERE email = ?').bind(s.email).run();
   return row.id;
 }
 

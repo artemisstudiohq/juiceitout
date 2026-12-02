@@ -9,10 +9,10 @@ const SAMPLE: OrderForEmail = {
   shipping_address: '12 Admiralty Way',
   shipping_city: 'Lekki',
   shipping_state: 'Lagos',
-  total_kobo: 2850000,
+  total_kobo: 3350000,
   tracking_info: 'GIG Logistics, 88213407',
   items: [
-    { product_name: 'JIO Ideas Journal', quantity: 1, unit_price_kobo: 2500000 },
+    { product_name: 'JIO Ideas Journal', quantity: 1, unit_price_kobo: 3000000 },
     { product_name: 'JIO Pocket Buddy', quantity: 1, unit_price_kobo: 350000 },
   ],
 };
