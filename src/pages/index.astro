@@ -85,8 +85,8 @@ const faqs = [
       <div class="gallery">
         <div class="g-main"><img src="/images/jio-book.webp" alt="Two Juice It Out Ideas Journals" width="1100" height="943" loading="lazy" /></div>
         <div class="g-side">
-          <img class="g-top" src="/images/gallery-1.webp" alt="Juice It Out journals in their gift box" width="1100" height="733" loading="lazy" />
-          <img class="g-bot" src="/images/gallery-2.webp" alt="The Unbox Your Spark box" width="1100" height="733" loading="lazy" />
+          <div class="g-tile"><img src="/images/gallery-1.webp" alt="Juice It Out journals in their gift box" width="1100" height="733" loading="lazy" /></div>
+          <div class="g-tile"><img src="/images/gallery-2.webp" alt="The Unbox Your Spark box" width="1100" height="733" loading="lazy" /></div>
         </div>
       </div>
       <div class="cta-stack">
@@ -289,15 +289,18 @@ const faqs = [
   .narrow-head { max-width: 842px; }
   .intro .h2 { text-transform: capitalize; }
 
-  .gallery { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; aspect-ratio: 1034 / 472; }
-  .g-main { background: var(--yellow); border: 4px solid #000; border-radius: 10px; display: grid; place-items: center; padding: 18px; overflow: hidden; }
-  .g-main img { width: 92%; }
-  .g-side { display: grid; grid-template-rows: 256fr 192fr; gap: 24px; }
-  .g-side img { width: 100%; height: 100%; object-fit: cover; border: 4px solid #000; border-radius: 10px; }
+  /* Bento: tall yellow tile on the left, two photos stacked on the right (Figma 1034x472). */
+  .gallery { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px; aspect-ratio: 1034 / 472; }
+  .g-main, .g-tile { position: relative; min-height: 0; border: 4px solid #000; border-radius: 10px; overflow: hidden; }
+  .g-main { background: var(--yellow); }
+  .g-main img { position: absolute; inset: 4%; width: 92%; height: 92%; object-fit: contain; }
+  .g-side { display: grid; grid-template-rows: minmax(0, 256fr) minmax(0, 192fr); gap: 24px; min-height: 0; }
+  .g-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
   @media (max-width: 700px) {
     .gallery { grid-template-columns: 1fr; gap: 16px; aspect-ratio: auto; }
+    .g-main { aspect-ratio: 504 / 460; }
     .g-side { grid-template-rows: auto auto; gap: 16px; }
-    .g-side img { aspect-ratio: 504 / 256; }
+    .g-tile { aspect-ratio: 504 / 256; }
   }
 
   .two-col { display: grid; grid-template-columns: 510fr 500fr; gap: clamp(32px, 3.5vw, 40px); align-items: start; }
