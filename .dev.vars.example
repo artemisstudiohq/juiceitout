@@ -5,3 +5,4 @@ PAYSTACK_SECRET_KEY=sk_test_replace_me
 ADMIN_SETUP_KEY=
 # Resend API key for emails (https://resend.com). Use "log" locally to print emails instead of sending.
 RESEND_API_KEY=log
+SELAR_WEBHOOK_KEY=

@@ -7,6 +7,8 @@ export interface Product {
   image_key: string | null;
   stock: number | null;
   active: number;
+  /** Selar checkout page; when set, the buy buttons send people there. */
+  selar_url?: string | null;
 }
 
 export interface Order {

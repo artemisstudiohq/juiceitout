@@ -1,0 +1,78 @@
+/**
+ * Selar sales arrive from a Zapier "New Sale in Selar" zap that POSTs to
+ * /api/selar/webhook. Zapier lets the owner map fields to any names, so we
+ * accept a few common spellings and keep the raw payload for audit.
+ */
+export interface SelarSale {
+  reference: string;
+  product: string;
+  quantity: number;
+  totalKobo: number;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  city: string;
+  state: string;
+}
+
+const pick = (o: Record<string, unknown>, ...keys: string[]) => {
+  for (const k of keys) {
+    const v = o[k];
+    if (v !== undefined && v !== null && String(v).trim() !== '') return String(v).trim();
+  }
+  return '';
+};
+
+/** "₦25,000.00", "NGN 25000", "25000" -> kobo. Returns 0 when unreadable. */
+export function nairaToKobo(v: string): number {
+  const n = Number(v.replace(/[^0-9.]/g, ''));
+  return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
+}
+
+export function parseSelarSale(o: Record<string, unknown>): SelarSale | null {
+  const reference = pick(o, 'order_id', 'reference', 'transaction_id', 'id');
+  const email = pick(o, 'email', 'customer_email', 'buyer_email').toLowerCase();
+  if (!reference || !/^[^@\s]+@[^@\s]+$/.test(email)) return null;
+  const qty = Math.trunc(Number(pick(o, 'quantity', 'qty') || 1));
+  return {
+    reference: `SELAR-${reference.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`,
+    product: pick(o, 'product_slug', 'product', 'product_name', 'item'),
+    quantity: qty > 0 && qty <= 100 ? qty : 1,
+    totalKobo: nairaToKobo(pick(o, 'amount', 'total', 'price')),
+    name: pick(o, 'name', 'customer_name', 'buyer_name', 'full_name').slice(0, 120) || email,
+    email,
+    phone: pick(o, 'phone', 'customer_phone', 'phone_number').slice(0, 40),
+    address: pick(o, 'address', 'shipping_address').slice(0, 300),
+    city: pick(o, 'city').slice(0, 80),
+    state: pick(o, 'state').slice(0, 80),
+  };
+}
+
+/** Saves a paid order once per Selar reference. Returns the order id, or null if it was already saved. */
+export async function recordSelarSale(db: D1Database, s: SelarSale): Promise<number | null> {
+  const product =
+    (await db
+      .prepare('SELECT id, name, price_kobo FROM products WHERE slug = ?1 OR lower(name) = lower(?1) OR lower(?1) LIKE \'%\' || lower(name) || \'%\' ORDER BY id LIMIT 1')
+      .bind(s.product)
+      .first<{ id: number; name: string; price_kobo: number }>()) ??
+    (await db.prepare("SELECT id, name, price_kobo FROM products WHERE slug = 'ideas-journal'").first<{ id: number; name: string; price_kobo: number }>());
+  if (!product) throw new Error('no product to attach the Selar sale to');
+  const total = s.totalKobo || product.price_kobo * s.quantity;
+  const unit = Math.round(total / s.quantity);
+  const row = await db
+    .prepare(
+      `INSERT INTO orders (reference, status, customer_name, customer_email, customer_phone, shipping_address, shipping_city, shipping_state,
+         notes, subtotal_kobo, total_kobo, paid_at)
+       VALUES (?, 'paid', ?, ?, ?, ?, ?, ?, 'Paid on Selar', ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ON CONFLICT(reference) DO NOTHING RETURNING id`,
+    )
+    .bind(s.reference, s.name, s.email, s.phone, s.address, s.city, s.state, total, total)
+    .first<{ id: number }>();
+  if (!row) return null;
+  await db
+    .prepare('INSERT INTO order_items (order_id, product_id, product_name, unit_price_kobo, quantity) VALUES (?, ?, ?, ?, ?)')
+    .bind(row.id, product.id, product.name, unit, s.quantity)
+    .run();
+  return row.id;
+}
