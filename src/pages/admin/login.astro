@@ -1,0 +1,64 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { env } from '../../lib/env';
+import { DUMMY_HASH, SESSION_COOKIE, createSession, getSessionAdmin, isThrottled, recordFailedLogin, verifyPassword } from '../../lib/auth';
+import { safeNext, str } from '../../lib/admin';
+
+const next = safeNext(Astro.url.searchParams.get('next'));
+let error = '';
+let email = '';
+
+const hasAdmins = await env.DB.prepare('SELECT 1 FROM admin_users WHERE password_hash IS NOT NULL LIMIT 1').first();
+if (!hasAdmins) return Astro.redirect('/admin/setup', 303);
+if (await getSessionAdmin(env.DB, Astro.cookies.get(SESSION_COOKIE)?.value)) return Astro.redirect(next, 303);
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  email = str(form, 'email', 200).toLowerCase();
+  const password = String(form.get('password') ?? '');
+  const ip = Astro.request.headers.get('cf-connecting-ip') ?? '';
+  if (await isThrottled(env.DB, email, ip)) {
+    error = 'Too many attempts. Wait 15 minutes and try again.';
+  } else {
+    const user = await env.DB.prepare('SELECT id, password_hash FROM admin_users WHERE email = ?')
+      .bind(email).first<{ id: number; password_hash: string | null }>();
+    // Always run the hash so a wrong email takes as long as a wrong password.
+    const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
+    if (user && ok) {
+      const { token, expires } = await createSession(env.DB, user.id);
+      Astro.cookies.set(SESSION_COOKIE, token, {
+        httpOnly: true, sameSite: 'lax', path: '/', expires, secure: Astro.url.protocol === 'https:',
+      });
+      return Astro.redirect(safeNext(String(form.get('next') ?? '')), 303);
+    }
+    await recordFailedLogin(env.DB, email, ip);
+    error = 'That email and password don’t match.';
+  }
+}
+---
+<Admin title="Sign in" bare>
+  <div class="auth panel">
+    <img src="/images/logo.svg" alt="Juice It Out" width="80" height="72" />
+    <h1>Admin sign in</h1>
+    {error && <p class="flash err" role="alert">{error}</p>}
+    <form method="post">
+      <input type="hidden" name="next" value={next} />
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="username" required value={email} autofocus />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required />
+      </div>
+      <button class="abtn" type="submit">Sign in</button>
+    </form>
+    <p class="hint">Forgot your password? Ask the account owner to set a new one for you.</p>
+  </div>
+</Admin>
+<style>
+  .auth { width: min(400px, 100%); display: grid; gap: 14px; }
+  .auth img { width: 64px; background: var(--lime); border: 2px solid #000; border-radius: 12px; padding: 6px; }
+  .auth h1 { font-size: 26px; }
+  .auth .abtn { width: 100%; padding: 12px; font-size: 16px; }
+</style>

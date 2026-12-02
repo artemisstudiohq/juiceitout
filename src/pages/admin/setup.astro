@@ -1,0 +1,68 @@
+---
+/**
+ * One-time setup: creates the first owner account. Only works while no admin
+ * has a password yet, and only with the ADMIN_SETUP_KEY secret, so a stranger
+ * who finds the page before the owner can't claim the dashboard.
+ */
+import Admin from '../../layouts/Admin.astro';
+import { env } from '../../lib/env';
+import { SESSION_COOKIE, createSession, hashPassword, passwordProblem, safeEqual } from '../../lib/auth';
+import { str } from '../../lib/admin';
+
+const hasAdmins = await env.DB.prepare('SELECT 1 FROM admin_users WHERE password_hash IS NOT NULL LIMIT 1').first();
+if (hasAdmins) return Astro.redirect('/admin/login', 303);
+
+const keyConfigured = Boolean(env.ADMIN_SETUP_KEY && env.ADMIN_SETUP_KEY.length >= 12);
+let error = '';
+let name = '', email = '';
+
+if (Astro.request.method === 'POST' && keyConfigured) {
+  const form = await Astro.request.formData();
+  name = str(form, 'name', 100);
+  email = str(form, 'email', 200).toLowerCase();
+  const password = String(form.get('password') ?? '');
+  if (!safeEqual(String(form.get('key') ?? ''), env.ADMIN_SETUP_KEY!)) error = 'That setup key is wrong.';
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = 'Please enter a valid email.';
+  else if (passwordProblem(password)) error = passwordProblem(password)!;
+  else if (password !== String(form.get('confirm') ?? '')) error = 'The two passwords don’t match.';
+  else {
+    const hash = await hashPassword(password);
+    const row = await env.DB.prepare(
+      `INSERT INTO admin_users (email, name, role, password_hash) VALUES (?, ?, 'owner', ?)
+       ON CONFLICT(email) DO UPDATE SET name = excluded.name, role = 'owner', password_hash = excluded.password_hash
+       RETURNING id`,
+    ).bind(email, name, hash).first<{ id: number }>();
+    const { token, expires } = await createSession(env.DB, row!.id);
+    Astro.cookies.set(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/', expires, secure: Astro.url.protocol === 'https:' });
+    return Astro.redirect('/admin', 303);
+  }
+}
+---
+<Admin title="Set up the dashboard" bare>
+  <div class="auth panel">
+    <img src="/images/logo.svg" alt="Juice It Out" width="80" height="72" />
+    <h1>Create the owner account</h1>
+    {!keyConfigured ? (
+      <p>The dashboard isn’t ready yet: the site needs its <code>ADMIN_SETUP_KEY</code> secret before the first account can be created.</p>
+    ) : (
+      <>
+        <p class="hint">You only do this once. After this, sign in with this email and password, and add other people from Account.</p>
+        {error && <p class="flash err" role="alert">{error}</p>}
+        <form method="post">
+          <div class="field"><label for="key">Setup key</label><input id="key" name="key" type="password" required autocomplete="off" /></div>
+          <div class="field"><label for="name">Your name</label><input id="name" name="name" required value={name} autocomplete="name" /></div>
+          <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required value={email} autocomplete="username" /></div>
+          <div class="field"><label for="password">Password (10+ characters)</label><input id="password" name="password" type="password" minlength="10" required autocomplete="new-password" /></div>
+          <div class="field"><label for="confirm">Type it again</label><input id="confirm" name="confirm" type="password" minlength="10" required autocomplete="new-password" /></div>
+          <button class="abtn" type="submit">Create account</button>
+        </form>
+      </>
+    )}
+  </div>
+</Admin>
+<style>
+  .auth { width: min(420px, 100%); display: grid; gap: 14px; }
+  .auth img { width: 64px; background: var(--lime); border: 2px solid #000; border-radius: 12px; padding: 6px; }
+  .auth h1 { font-size: 26px; }
+  .auth .abtn { width: 100%; padding: 12px; font-size: 16px; }
+</style>

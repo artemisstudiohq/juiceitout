@@ -1,2 +1,5 @@
 # Copy to .dev.vars for local development. Use Paystack TEST keys only.
 PAYSTACK_SECRET_KEY=sk_test_replace_me
+
+# One-time key for /admin/setup (creates the first owner account). Any long random string.
+ADMIN_SETUP_KEY=

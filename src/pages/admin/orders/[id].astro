@@ -1,0 +1,164 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { env } from '../../../lib/env';
+import { formatNaira } from '../../../lib/money';
+import { ORDER_STATUS, ORDER_TRANSITIONS, fmtDate, str } from '../../../lib/admin';
+import { verifyTransaction } from '../../../lib/paystack';
+import { applyTransaction } from '../../../lib/orders';
+
+interface OrderRow {
+  id: number; reference: string; status: string; customer_name: string; customer_email: string; customer_phone: string;
+  shipping_address: string; shipping_city: string; shipping_state: string; notes: string; subtotal_kobo: number;
+  shipping_kobo: number; total_kobo: number; paystack_txn_id: string | null; paid_at: string | null;
+  fulfilled_at: string | null; tracking_info: string; admin_notes: string; created_at: string; updated_at: string;
+}
+const id = Number.parseInt(Astro.params.id ?? '', 10);
+const db = env.DB;
+const load = () => db.prepare('SELECT * FROM orders WHERE id = ?').bind(id).first<OrderRow>();
+let order = Number.isInteger(id) ? await load() : null;
+if (!order) return Astro.redirect('/admin/orders?err=not-found', 303);
+const here = `/admin/orders/${id}`;
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = str(form, 'action', 20);
+  if (action === 'ship' && (order.status === 'paid' || order.status === 'fulfilled')) {
+    await db.prepare(
+      `UPDATE orders SET status = 'fulfilled', tracking_info = ?, fulfilled_at = COALESCE(fulfilled_at, ${NOW}), updated_at = ${NOW} WHERE id = ?`,
+    ).bind(str(form, 'tracking', 300), id).run();
+    return Astro.redirect(`${here}?ok=shipped`, 303);
+  }
+  if (action === 'status') {
+    const to = str(form, 'to', 20);
+    if (!(ORDER_TRANSITIONS[order.status] ?? []).includes(to)) return Astro.redirect(`${here}?err=bad-status`, 303);
+    await db.prepare(
+      `UPDATE orders SET status = ?1, updated_at = ${NOW},
+         fulfilled_at = CASE WHEN ?1 = 'fulfilled' THEN COALESCE(fulfilled_at, ${NOW}) WHEN ?1 = 'paid' THEN NULL ELSE fulfilled_at END
+       WHERE id = ?2 AND status = ?3`,
+    ).bind(to, id, order.status).run();
+    return Astro.redirect(`${here}?ok=status`, 303);
+  }
+  if (action === 'note') {
+    await db.prepare(`UPDATE orders SET admin_notes = ?, updated_at = ${NOW} WHERE id = ?`).bind(str(form, 'admin_notes', 4000), id).run();
+    return Astro.redirect(`${here}?ok=saved`, 303);
+  }
+  if (action === 'verify' && order.status === 'pending') {
+    try {
+      await applyTransaction(db, await verifyTransaction(env.PAYSTACK_SECRET_KEY, order.reference));
+    } catch (e) {
+      console.error('admin verify failed', e);
+    }
+    return Astro.redirect(`${here}?ok=status`, 303);
+  }
+  return Astro.redirect(here, 303);
+}
+
+const items = (await db.prepare('SELECT product_name, unit_price_kobo, quantity FROM order_items WHERE order_id = ?').bind(id)
+  .all<{ product_name: string; unit_price_kobo: number; quantity: number }>()).results;
+const st = ORDER_STATUS[order.status] ?? { label: order.status, tone: 'grey', hint: '' };
+const moves = (ORDER_TRANSITIONS[order.status] ?? []).filter((s) => s !== 'fulfilled');
+const moveLabel: Record<string, string> = { paid: 'Undo “shipped”', refunded: 'Mark as refunded', cancelled: 'Cancel order' };
+const waLink = order.customer_phone ? `https://wa.me/${order.customer_phone.replace(/\D/g, '').replace(/^0/, '234')}` : null;
+const address = [order.shipping_address, order.shipping_city, order.shipping_state].filter(Boolean).join(', ');
+---
+<Admin title={`Order ${order.reference}`} active="orders">
+  <a slot="actions" class="abtn light" href="/admin/orders">← All orders</a>
+  <div class="grid cols-2">
+    <div class="grid">
+      <section class="panel">
+        <div class="status-line"><span class={`pill ${st.tone}`}>{st.label}</span><span class="small muted">{st.hint}</span></div>
+        <table class="items">
+          <tbody>
+            {items.map((i) => (
+              <tr><td>{i.quantity} × {i.product_name}</td><td class="num">{formatNaira(i.unit_price_kobo * i.quantity)}</td></tr>
+            ))}
+            {order.shipping_kobo > 0 && <tr><td>Delivery</td><td class="num">{formatNaira(order.shipping_kobo)}</td></tr>}
+            <tr class="total"><td>Total</td><td class="num">{formatNaira(order.total_kobo)}</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      {(order.status === 'paid' || order.status === 'fulfilled') && (
+        <section class="panel" style={order.status === 'paid' ? 'background:var(--citron)' : ''}>
+          <h2>{order.status === 'paid' ? 'Ready to ship?' : 'Delivery details'}</h2>
+          <form method="post" class="ship">
+            <input type="hidden" name="action" value="ship" />
+            <div class="field">
+              <label for="tracking">Courier and tracking number (optional)</label>
+              <input id="tracking" name="tracking" value={order.tracking_info} placeholder="e.g. GIG Logistics, 1234567" />
+            </div>
+            <button class="abtn" type="submit">{order.status === 'paid' ? 'Mark as shipped' : 'Save delivery details'}</button>
+          </form>
+        </section>
+      )}
+
+      {order.status === 'pending' && (
+        <section class="panel">
+          <h2>Payment not confirmed yet</h2>
+          <p class="small">If the customer says they paid, check with Paystack. The order updates if Paystack confirms the payment.</p>
+          <form method="post"><input type="hidden" name="action" value="verify" /><button class="abtn light" type="submit">Check payment with Paystack</button></form>
+        </section>
+      )}
+
+      <section class="panel">
+        <h2>Internal notes</h2>
+        <form method="post">
+          <input type="hidden" name="action" value="note" />
+          <div class="field"><textarea name="admin_notes" rows="3" aria-label="Internal notes" placeholder="Only admins see this.">{order.admin_notes}</textarea></div>
+          <button class="abtn light sm" type="submit">Save note</button>
+        </form>
+      </section>
+
+      {moves.length > 0 && (
+        <section class="panel">
+          <h2>Other actions</h2>
+          <div class="actions">
+            {moves.map((to) => (
+              <form method="post">
+                <input type="hidden" name="action" value="status" />
+                <input type="hidden" name="to" value={to} />
+                <button class={`abtn sm ${to === 'paid' ? 'light' : 'danger'}`} type="submit">{moveLabel[to] ?? to}</button>
+              </form>
+            ))}
+          </div>
+          {moves.includes('refunded') && <p class="small muted" style="margin-top:8px">“Mark as refunded” only records it here. Send the money back from your Paystack dashboard.</p>}
+        </section>
+      )}
+    </div>
+
+    <div class="grid">
+      <section class="panel">
+        <h2>Customer</h2>
+        <dl class="facts">
+          <dt>Name</dt><dd>{order.customer_name}</dd>
+          <dt>Email</dt><dd><a href={`mailto:${order.customer_email}`}>{order.customer_email}</a></dd>
+          <dt>Phone</dt><dd>{order.customer_phone ? <a href={`tel:${order.customer_phone}`}>{order.customer_phone}</a> : '—'}{waLink && <> · <a href={waLink} target="_blank" rel="noopener">WhatsApp</a></>}</dd>
+          <dt>Deliver to</dt><dd>{address || '—'}</dd>
+          {order.notes && <><dt>Their note</dt><dd class="note">{order.notes}</dd></>}
+        </dl>
+      </section>
+      <section class="panel">
+        <h2>Timeline</h2>
+        <dl class="facts">
+          <dt>Ordered</dt><dd>{fmtDate(order.created_at)}</dd>
+          <dt>Paid</dt><dd>{fmtDate(order.paid_at)}</dd>
+          <dt>Shipped</dt><dd>{fmtDate(order.fulfilled_at)}</dd>
+          {order.tracking_info && <><dt>Tracking</dt><dd>{order.tracking_info}</dd></>}
+          <dt>Order number</dt><dd>{order.reference}</dd>
+          {order.paystack_txn_id && <><dt>Paystack ID</dt><dd>{order.paystack_txn_id}</dd></>}
+        </dl>
+      </section>
+    </div>
+  </div>
+</Admin>
+<style>
+  .status-line { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
+  .items { width: 100%; border-collapse: collapse; }
+  .items td { padding: 8px 0; border-bottom: 1px solid #e6e3da; }
+  .items .num { text-align: right; }
+  .items .total td { border-bottom: 0; font-weight: 800; font-size: 17px; color: #000; }
+  .note { white-space: pre-wrap; font-weight: 500; }
+  .admin .ship .field { margin-bottom: 12px; }
+  dd a { color: var(--purple); }
+</style>

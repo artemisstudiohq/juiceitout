@@ -1,0 +1,59 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { env } from '../../lib/env';
+import { fmtDate, str } from '../../lib/admin';
+
+const db = env.DB;
+const base = '/admin/messages';
+const view = Astro.url.searchParams.get('view') === 'archived' ? 'archived' : 'inbox';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const id = Number.parseInt(str(form, 'id', 12), 10) || 0;
+  const to = str(form, 'to', 10);
+  if (id && ['new', 'read', 'archived'].includes(to)) {
+    await db.prepare('UPDATE contact_messages SET status = ? WHERE id = ?').bind(to, id).run();
+  }
+  return Astro.redirect(`${base}${view === 'archived' ? '?view=archived' : ''}`, 303);
+}
+
+const rows = (await db.prepare(
+  `SELECT * FROM contact_messages WHERE ${view === 'archived' ? "status = 'archived'" : "status <> 'archived'"}
+   ORDER BY created_at DESC LIMIT 200`,
+).all<{ id: number; name: string; email: string; phone: string; message: string; status: string; created_at: string }>()).results;
+---
+<Admin title="Messages" active="messages">
+  <nav class="tabs" aria-label="Messages">
+    <a href={base} aria-current={view === 'inbox' ? 'page' : undefined}>Inbox</a>
+    <a href={`${base}?view=archived`} aria-current={view === 'archived' ? 'page' : undefined}>Archived</a>
+  </nav>
+  <p class="small muted" style="margin-bottom:14px">Sent from the Contact page. Reply by email: the Reply button opens your email app.</p>
+  {rows.length === 0 ? <section class="panel"><p class="empty">{view === 'inbox' ? 'No messages yet.' : 'Nothing archived.'}</p></section> : (
+    <div class="grid">
+      {rows.map((m) => (
+        <article class={`panel msg ${m.status === 'new' ? 'is-new' : ''}`}>
+          <header>
+            <div>
+              <b>{m.name}</b> {m.status === 'new' && <span class="pill lime">New</span>}
+              <p class="small muted">{m.email}{m.phone && ` · ${m.phone}`} · {fmtDate(m.created_at)}</p>
+            </div>
+            <div class="actions">
+              <a class="abtn sm" href={`mailto:${m.email}?subject=${encodeURIComponent('Re: your message to Juice It Out')}`}>Reply</a>
+              {m.status === 'new' && <form method="post"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="to" value="read" /><button class="abtn light sm">Mark as read</button></form>}
+              {m.status !== 'archived'
+                ? <form method="post"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="to" value="archived" /><button class="abtn light sm">Archive</button></form>
+                : <form method="post"><input type="hidden" name="id" value={m.id} /><input type="hidden" name="to" value="read" /><button class="abtn light sm">Move to inbox</button></form>}
+            </div>
+          </header>
+          <p class="body">{m.message}</p>
+        </article>
+      ))}
+    </div>
+  )}
+</Admin>
+<style>
+  .msg header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+  .msg b { color: #000; font-size: 16px; }
+  .msg .body { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .msg.is-new { border-width: 3px; box-shadow: 4px 4px 0 var(--lime); }
+</style>

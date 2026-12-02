@@ -1,0 +1,171 @@
+---
+import '../styles/global.css';
+import { flash } from '../lib/admin';
+import { env } from '../lib/env';
+
+interface Props { title: string; active?: string; bare?: boolean }
+const { title, active = '', bare = false } = Astro.props;
+const admin = Astro.locals.admin;
+const { ok, err } = flash(Astro.url);
+
+let toShip = 0, newMessages = 0;
+if (admin) {
+  const c = await env.DB.prepare(
+    `SELECT (SELECT COUNT(*) FROM orders WHERE status = 'paid') AS ship,
+            (SELECT COUNT(*) FROM contact_messages WHERE status = 'new') AS msgs`,
+  ).first<{ ship: number; msgs: number }>();
+  toShip = c?.ship ?? 0;
+  newMessages = c?.msgs ?? 0;
+}
+const nav = [
+  { href: '/admin', key: 'home', label: 'Overview' },
+  { href: '/admin/orders', key: 'orders', label: 'Orders', count: toShip },
+  { href: '/admin/posts', key: 'posts', label: 'Blog' },
+  { href: '/admin/announcements', key: 'banner', label: 'Site banner' },
+  { href: '/admin/messages', key: 'messages', label: 'Messages', count: newMessages },
+  { href: '/admin/subscribers', key: 'subscribers', label: 'Subscribers' },
+  { href: '/admin/account', key: 'account', label: 'Account' },
+];
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>{title} · Juice It Out admin</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
+  </head>
+  <body class="admin">
+    {bare ? (
+      <main class="bare"><slot /></main>
+    ) : (
+      <div class="shell">
+        <aside class="side">
+          <a class="brand" href="/admin"><img src="/images/logo.svg" alt="Juice It Out" width="64" height="58" /><span>Admin</span></a>
+          <nav aria-label="Dashboard">
+            {nav.map((n) => (
+              <a href={n.href} aria-current={active === n.key ? 'page' : undefined}>
+                {n.label}{n.count ? <b class="count">{n.count}</b> : null}
+              </a>
+            ))}
+          </nav>
+          <div class="who">
+            <a class="site" href="/" target="_blank" rel="noopener">View website ↗</a>
+            <p>{admin?.name || admin?.email}</p>
+            <form method="post" action="/admin/logout"><button type="submit">Sign out</button></form>
+          </div>
+        </aside>
+        <main class="main">
+          <header class="top">
+            <h1>{title}</h1>
+            <slot name="actions" />
+          </header>
+          {ok && <p class="flash ok" role="status">{ok}</p>}
+          {err && <p class="flash err" role="alert">{err}</p>}
+          <slot />
+        </main>
+      </div>
+    )}
+  </body>
+</html>
+<style is:global>
+  body.admin { background: #f6f4ee; color: #1d1d1d; font-size: 15px; line-height: 1.5; }
+  .admin h1, .admin h2, .admin h3 { color: #101010; }
+  .shell { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; background: linear-gradient(to right, var(--purple) 229px, #000 229px 232px, transparent 232px); }
+  .side {
+    position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 24px;
+    background: var(--purple); color: #fff; padding: 22px 16px; border-right: 3px solid #000;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; padding: 0 8px; }
+  .brand img { width: 46px; height: auto; background: var(--lime); border: 2px solid #000; border-radius: 10px; padding: 4px; }
+  .brand span { font: 400 30px/1 var(--font-display); letter-spacing: .02em; }
+  .side nav { display: grid; gap: 4px; }
+  .side nav a {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 10px 12px; border-radius: 10px; text-decoration: none; font-weight: 600; border: 2px solid transparent;
+  }
+  .side nav a:hover { background: rgba(255, 255, 255, .12); }
+  .side nav a[aria-current='page'] { background: var(--lime); color: #000; border-color: #000; }
+  .count { background: var(--tomato); color: #000; border: 2px solid #000; border-radius: 99px; font-size: 12px; min-width: 24px; text-align: center; padding: 0 6px; }
+  .who { margin-top: auto; display: grid; gap: 8px; font-size: 13px; padding: 0 8px; }
+  .who p { opacity: .85; overflow: hidden; text-overflow: ellipsis; }
+  .who .site { color: var(--lime); font-weight: 700; text-decoration: none; }
+  .who button { background: none; border: 2px solid #fff; color: #fff; border-radius: 9px; padding: 6px 12px; font: 600 13px var(--font-body); cursor: pointer; }
+  .main { padding: 28px clamp(16px, 3vw, 40px) 64px; min-width: 0; }
+  .top { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center; margin-bottom: 20px; }
+  .top h1 { font-size: clamp(26px, 3vw, 34px); }
+  .bare { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; }
+
+  @media (max-width: 860px) {
+    .shell { grid-template-columns: minmax(0, 1fr); background: none; }
+    .side > * { min-width: 0; }
+    .side { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; border-right: 0; border-bottom: 3px solid #000; }
+    .side nav { order: 3; width: 100%; display: flex; overflow-x: auto; gap: 6px; scrollbar-width: none; }
+    .side nav a { white-space: nowrap; padding: 8px 10px; }
+    .who { margin: 0 0 0 auto; grid-auto-flow: column; align-items: center; }
+    .who p { display: none; }
+  }
+
+  /* Building blocks */
+  .panel { background: #fff; border: 2px solid #000; border-radius: 16px; padding: clamp(16px, 2.2vw, 24px); }
+  .panel + .panel, .panel + .grid, .grid + .panel { margin-top: 20px; }
+  .panel h2 { font-size: 18px; margin-bottom: 12px; }
+  .grid { display: grid; gap: 20px; align-content: start; }
+  .grid.cols-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; }
+  .grid.stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 14px; }
+  .stat { border: 2px solid #000; border-radius: 14px; padding: 14px 16px; background: #fff; text-decoration: none; display: grid; gap: 2px; }
+  .stat b { font: 400 clamp(30px, 7vw, 40px)/1 var(--font-display); overflow-wrap: anywhere; color: #000; letter-spacing: .01em; }
+  .stat span { font-size: 13px; color: var(--text); font-weight: 600; }
+  a.stat:hover { box-shadow: 4px 4px 0 #000; transform: translate(-2px, -2px); }
+  .flash { border: 2px solid #000; border-radius: 12px; padding: 10px 14px; margin-bottom: 16px; font-weight: 600; color: #000; }
+  .flash.ok { background: var(--mint); }
+  .flash.err { background: var(--salmon); }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .empty { text-align: center; padding: 32px 12px; color: var(--muted); }
+
+  .abtn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; text-decoration: none;
+    background: var(--purple); color: #fff; border: 2px solid #000; border-radius: 11px; padding: 9px 16px;
+    font: 700 14px/1.2 var(--font-ui); white-space: nowrap;
+  }
+  .abtn:hover { box-shadow: 3px 3px 0 #000; transform: translate(-1px, -1px); }
+  .abtn.light { background: #fff; color: #000; }
+  .abtn.lime { background: var(--lime); color: #000; }
+  .abtn.danger { background: #fff; color: #c42b00; border-color: #c42b00; }
+  .abtn.sm { padding: 6px 10px; font-size: 13px; border-radius: 9px; }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+  .table-wrap { overflow-x: auto; margin: 0 -4px; }
+  table.list { width: 100%; border-collapse: collapse; min-width: 640px; }
+  .list th { text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 8px 10px; border-bottom: 2px solid #000; }
+  .list td { padding: 12px 10px; border-bottom: 1px solid #e6e3da; vertical-align: top; }
+  .list tr:last-child td { border-bottom: 0; }
+  .list a.row-link { font-weight: 700; color: #000; }
+  .list .num { text-align: right; white-space: nowrap; }
+
+  .pill { display: inline-block; border: 1.5px solid #000; border-radius: 99px; padding: 1px 10px; font-size: 12px; font-weight: 700; white-space: nowrap; color: #000; }
+  .pill.lime { background: var(--lime); }
+  .pill.green { background: #b8f0d9; }
+  .pill.grey { background: #ecebe6; }
+  .pill.red { background: var(--salmon); }
+  .pill.orange { background: var(--peach); }
+  .pill.purple { background: var(--lilac); }
+
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+  .tabs a { border: 2px solid #000; border-radius: 99px; padding: 4px 12px; text-decoration: none; font-weight: 600; font-size: 13px; background: #fff; }
+  .tabs a[aria-current='page'] { background: #000; color: #fff; }
+
+  .admin .field label { font-size: 14px; }
+  .admin .field input, .admin .field textarea, .admin .field select { font-size: 15px; padding: 10px 12px; border-width: 2px; border-radius: 10px; }
+  .admin .hint { font-size: 13px; color: var(--muted); }
+  .check { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+  .check input { width: 18px; height: 18px; accent-color: var(--purple); }
+  dl.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+  dl.facts dt { color: var(--muted); font-size: 13px; }
+  dl.facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+</style>
