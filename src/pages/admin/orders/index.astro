@@ -1,0 +1,92 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { env } from '../../../lib/env';
+import { formatNaira } from '../../../lib/money';
+import { ORDER_STATUS, fmtDate } from '../../../lib/admin';
+
+const PER_PAGE = 25;
+const url = Astro.url;
+const status = url.searchParams.get('status') ?? 'all';
+const q = (url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const page = Math.max(1, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1);
+
+const where: string[] = [];
+const args: unknown[] = [];
+if (ORDER_STATUS[status]) { where.push('o.status = ?'); args.push(status); }
+else where.push("o.status <> 'pending' OR o.created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-2 days')");
+if (q) {
+  where.push('(o.customer_name LIKE ? OR o.customer_email LIKE ? OR o.reference LIKE ? OR o.customer_phone LIKE ?)');
+  const like = `%${q.replace(/[%_]/g, '')}%`;
+  args.push(like, like, like, like);
+}
+const w = where.length ? 'WHERE ' + where.map((x) => `(${x})`).join(' AND ') : '';
+const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM orders o ${w}`).bind(...args).first<{ n: number }>())?.n ?? 0;
+const rows = (await env.DB.prepare(
+  `SELECT o.id, o.reference, o.status, o.customer_name, o.customer_email, o.shipping_city, o.shipping_state, o.total_kobo, o.created_at,
+     (SELECT GROUP_CONCAT(i.quantity || ' × ' || i.product_name, ', ') FROM order_items i WHERE i.order_id = o.id) AS items
+   FROM orders o ${w} ORDER BY o.created_at DESC LIMIT ? OFFSET ?`,
+).bind(...args, PER_PAGE, (page - 1) * PER_PAGE).all<{
+  id: number; reference: string; status: string; customer_name: string; customer_email: string;
+  shipping_city: string; shipping_state: string; total_kobo: number; created_at: string; items: string | null;
+}>()).results;
+const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+const tabs = [
+  ['all', 'All'], ['paid', 'To ship'], ['fulfilled', 'Shipped'], ['pending', 'Awaiting payment'],
+  ['abandoned', 'Abandoned'], ['refunded', 'Refunded'], ['cancelled', 'Cancelled'],
+];
+const link = (p: Record<string, string | number>) => {
+  const u = new URLSearchParams({ status, ...(q ? { q } : {}), page: '1', ...Object.fromEntries(Object.entries(p).map(([k, v]) => [k, String(v)])) });
+  if (u.get('page') === '1') u.delete('page');
+  if (u.get('status') === 'all') u.delete('status');
+  const s = u.toString();
+  return '/admin/orders' + (s ? `?${s}` : '');
+};
+---
+<Admin title="Orders" active="orders">
+  <a slot="actions" class="abtn light" href={`/admin/orders.csv${status !== 'all' ? `?status=${status}` : ''}`}>Download CSV</a>
+  <nav class="tabs" aria-label="Filter orders">
+    {tabs.map(([k, label]) => <a href={link({ status: k })} aria-current={status === k ? 'page' : undefined}>{label}</a>)}
+  </nav>
+  <form class="search" method="get" role="search">
+    {status !== 'all' && <input type="hidden" name="status" value={status} />}
+    <input name="q" type="search" value={q} placeholder="Search name, email, phone or order number" aria-label="Search orders" />
+    <button class="abtn" type="submit">Search</button>
+    {q && <a class="small" href={link({ q: '' })}>Clear</a>}
+  </form>
+  <section class="panel">
+    {rows.length === 0 ? (
+      <p class="empty">{q ? 'No orders match that search.' : 'No orders here yet.'}</p>
+    ) : (
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Customer</th><th>Items</th><th>Deliver to</th><th>Status</th><th class="num">Total</th><th>Date</th></tr></thead>
+          <tbody>
+            {rows.map((o) => (
+              <tr>
+                <td><a class="row-link" href={`/admin/orders/${o.id}`}>{o.customer_name}</a><br /><span class="muted small">{o.customer_email}</span></td>
+                <td class="small">{o.items}</td>
+                <td class="small">{[o.shipping_city, o.shipping_state].filter(Boolean).join(', ')}</td>
+                <td><span class={`pill ${ORDER_STATUS[o.status]?.tone ?? 'grey'}`}>{ORDER_STATUS[o.status]?.label ?? o.status}</span></td>
+                <td class="num"><b>{formatNaira(o.total_kobo)}</b></td>
+                <td class="small">{fmtDate(o.created_at)}<br /><span class="muted">{o.reference}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+    {pages > 1 && (
+      <nav class="pager" aria-label="Pages">
+        {page > 1 && <a class="abtn light sm" href={link({ page: page - 1 })}>← Newer</a>}
+        <span class="small muted">Page {page} of {pages} · {total} orders</span>
+        {page < pages && <a class="abtn light sm" href={link({ page: page + 1 })}>Older →</a>}
+      </nav>
+    )}
+  </section>
+  {status === 'all' && <p class="small muted" style="margin-top:10px">Unpaid checkouts older than two days are hidden here. See them under Awaiting payment.</p>}
+</Admin>
+<style>
+  .search { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; }
+  .search input { flex: 1 1 260px; border: 2px solid #000; border-radius: 10px; padding: 9px 12px; font: 500 15px var(--font-body); min-width: 0; }
+  .pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
+</style>

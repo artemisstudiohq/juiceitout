@@ -1,0 +1,151 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { env } from '../../lib/env';
+import { fmtDate, fromLocalInput, str, toLocalInput } from '../../lib/admin';
+
+interface Row {
+  id: number; message: string; link_url: string | null; link_label: string | null; active: number;
+  starts_at: string | null; ends_at: string | null; created_at: string;
+}
+const db = env.DB;
+const base = '/admin/announcements';
+const SAFE_LINK = /^(https?:\/\/|\/)/;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = str(form, 'action', 10);
+  const id = Number.parseInt(str(form, 'id', 12), 10) || 0;
+  if (action === 'toggle' && id) {
+    await db.prepare('UPDATE announcements SET active = 1 - active WHERE id = ?').bind(id).run();
+    return Astro.redirect(`${base}?ok=saved`, 303);
+  }
+  if (action === 'delete' && id) {
+    await db.prepare('DELETE FROM announcements WHERE id = ?').bind(id).run();
+    return Astro.redirect(`${base}?ok=deleted`, 303);
+  }
+  if (action === 'save') {
+    const message = str(form, 'message', 200);
+    const link = str(form, 'link_url', 500);
+    const label = str(form, 'link_label', 40);
+    const starts = fromLocalInput(form.get('starts_at'));
+    const ends = fromLocalInput(form.get('ends_at'));
+    const back = id ? `${base}?edit=${id}&` : `${base}?`;
+    if (!message) return Astro.redirect(`${back}err=missing-message`, 303);
+    if (link && !SAFE_LINK.test(link)) return Astro.redirect(`${back}err=bad-link`, 303);
+    if (starts && ends && ends <= starts) return Astro.redirect(`${back}err=bad-dates`, 303);
+    const vals = [message, link || null, link ? label || null : null, starts, ends];
+    if (id) await db.prepare('UPDATE announcements SET message=?, link_url=?, link_label=?, starts_at=?, ends_at=? WHERE id=?').bind(...vals, id).run();
+    else await db.prepare('INSERT INTO announcements (message, link_url, link_label, starts_at, ends_at, active) VALUES (?, ?, ?, ?, ?, 1)').bind(...vals).run();
+    return Astro.redirect(`${base}?ok=${id ? 'saved' : 'created'}`, 303);
+  }
+  return Astro.redirect(base, 303);
+}
+
+const rows = (await db.prepare('SELECT * FROM announcements ORDER BY created_at DESC LIMIT 50').all<Row>()).results;
+const now = new Date().toISOString();
+const isOn = (r: Row) => r.active === 1 && (!r.starts_at || r.starts_at <= now) && (!r.ends_at || r.ends_at > now);
+const showing = rows.find(isOn); // the site shows the newest banner that is on
+const state = (r: Row): [string, string] => {
+  if (r === showing) return ['lime', 'Showing now'];
+  if (!r.active) return ['grey', 'Off'];
+  if (r.ends_at && r.ends_at <= now) return ['grey', 'Ended'];
+  if (r.starts_at && r.starts_at > now) return ['purple', 'Scheduled'];
+  return ['orange', 'Waiting (a newer banner is showing)'];
+};
+const editId = Number.parseInt(Astro.url.searchParams.get('edit') ?? '', 10);
+const editing = rows.find((r) => r.id === editId) ?? null;
+---
+<Admin title="Site banner" active="banner">
+  <p class="intro">The banner is the black strip across the top of every page. One shows at a time: the newest one that’s switched on.</p>
+
+  <section class="panel preview-panel">
+    <h2>On the site right now</h2>
+    {showing ? (
+      <div class="announce-preview">
+        <span>{showing.message}</span>
+        {showing.link_url && <a>{showing.link_label || 'Learn more'} →</a>}
+      </div>
+    ) : <p class="muted">No banner is showing.</p>}
+  </section>
+
+  <div class="grid cols-2" style="margin-top:20px">
+    <section class="panel" id="form">
+      <h2>{editing ? 'Edit banner' : 'New banner'}</h2>
+      <form method="post">
+        <input type="hidden" name="action" value="save" />
+        {editing && <input type="hidden" name="id" value={editing.id} />}
+        <div class="field">
+          <label for="message">Message</label>
+          <input id="message" name="message" required maxlength="200" value={editing?.message ?? ''} placeholder="e.g. Pre-orders are open. Limited copies available!" />
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="link_url">Link (optional)</label>
+            <input id="link_url" name="link_url" value={editing?.link_url ?? ''} placeholder="/products/ideas-journal" />
+          </div>
+          <div class="field">
+            <label for="link_label">Link text</label>
+            <input id="link_label" name="link_label" maxlength="40" value={editing?.link_label ?? ''} placeholder="Order now" />
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="starts_at">Start (optional)</label>
+            <input id="starts_at" name="starts_at" type="datetime-local" value={toLocalInput(editing?.starts_at)} />
+          </div>
+          <div class="field">
+            <label for="ends_at">End (optional)</label>
+            <input id="ends_at" name="ends_at" type="datetime-local" value={toLocalInput(editing?.ends_at)} />
+          </div>
+        </div>
+        <p class="hint" style="margin:-6px 0 14px">Times are Lagos time. Leave Start empty to show it straight away, and End empty to keep it up until you switch it off.</p>
+        <div class="actions">
+          <button class="abtn" type="submit">{editing ? 'Save changes' : 'Add banner'}</button>
+          {editing && <a class="abtn light" href={base}>Cancel</a>}
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>All banners</h2>
+      {rows.length === 0 ? <p class="empty">No banners yet.</p> : (
+        <ul class="banners">
+          {rows.map((r) => {
+            const [tone, label] = state(r);
+            return (
+              <li>
+                <div>
+                  <span class={`pill ${tone}`}>{label}</span>
+                  <p class="msg">{r.message}</p>
+                  <p class="small muted">
+                    {r.starts_at ? `From ${fmtDate(r.starts_at)}` : 'From when it was added'}
+                    {r.ends_at ? ` until ${fmtDate(r.ends_at)}` : ''}
+                  </p>
+                </div>
+                <div class="actions">
+                  <a class="abtn light sm" href={`${base}?edit=${r.id}#form`}>Edit</a>
+                  <form method="post"><input type="hidden" name="action" value="toggle" /><input type="hidden" name="id" value={r.id} /><button class="abtn light sm" type="submit">{r.active ? 'Switch off' : 'Switch on'}</button></form>
+                  <form method="post" data-confirm="Delete this banner?"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={r.id} /><button class="abtn danger sm" type="submit">Delete</button></form>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  </div>
+</Admin>
+<style>
+  .intro { margin-bottom: 16px; max-width: 70ch; }
+  .announce-preview { background: #000; color: #fff; border-radius: 10px; padding: 12px 16px; display: flex; flex-wrap: wrap; gap: 6px 14px; justify-content: center; font-weight: 500; }
+  .announce-preview a { color: var(--lime); font-weight: 700; }
+  .banners { list-style: none; margin: 0; padding: 0; display: grid; }
+  .banners li { display: grid; gap: 10px; padding: 14px 0; border-bottom: 1px solid #e6e3da; }
+  .banners li:last-child { border-bottom: 0; }
+  .msg { font-weight: 600; color: #000; margin: 6px 0 2px; }
+</style>
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((f) =>
+    f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm!)) e.preventDefault(); }),
+  );
+</script>

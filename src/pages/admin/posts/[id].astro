@@ -1,0 +1,252 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { env } from '../../../lib/env';
+import { fmtDate, fromLocalInput, slugify, str, toLocalInput } from '../../../lib/admin';
+import { IMAGE_ACCEPT, isUpload, saveImage } from '../../../lib/media';
+
+interface PostRow {
+  id: number; slug: string; title: string; excerpt: string; body_md: string; cover_key: string | null;
+  author: string; status: string; published_at: string | null; updated_at: string;
+}
+const db = env.DB;
+const isNew = Astro.params.id === 'new';
+const id = isNew ? 0 : Number.parseInt(Astro.params.id ?? '', 10);
+let post: PostRow | null = isNew ? null : await db.prepare('SELECT * FROM posts WHERE id = ?').bind(id).first<PostRow>();
+if (!isNew && !post) return Astro.redirect('/admin/posts?err=not-found', 303);
+
+const nowIso = () => new Date().toISOString();
+let error = '';
+// Form values (from the saved post, or from a submission that failed validation).
+let v = {
+  title: post?.title ?? '',
+  slug: post?.slug ?? '',
+  excerpt: post?.excerpt ?? '',
+  body_md: post?.body_md ?? '',
+  author: post?.author ?? (Astro.locals.admin?.name || 'Juice It Out'),
+  mode: !post || post.status !== 'published' ? 'draft' : post.published_at && post.published_at > nowIso() ? 'schedule' : 'publish',
+  when: toLocalInput(post?.published_at),
+};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (str(form, 'action', 10) === 'delete' && post) {
+    await db.prepare('DELETE FROM posts WHERE id = ?').bind(post.id).run();
+    return Astro.redirect('/admin/posts?ok=deleted', 303);
+  }
+  v = {
+    title: str(form, 'title', 200),
+    slug: slugify(str(form, 'slug', 120) || str(form, 'title', 200)),
+    excerpt: str(form, 'excerpt', 400),
+    body_md: String(form.get('body_md') ?? '').slice(0, 100_000),
+    author: str(form, 'author', 100) || 'Juice It Out',
+    mode: ['draft', 'publish', 'schedule'].includes(str(form, 'mode', 10)) ? str(form, 'mode', 10) : 'draft',
+    when: str(form, 'when', 20),
+  };
+  const coverFile = form.get('cover');
+  let cover = post?.cover_key ?? null;
+  if (form.get('remove_cover') === 'on') cover = null;
+
+  if (!v.title) error = 'Please give the post a title.';
+  else if (!v.slug) error = 'Please add a web address for the post (letters and numbers).';
+  else if (v.mode === 'schedule' && !fromLocalInput(v.when)) error = 'Pick the date and time the post should go live.';
+  else if (isUpload(coverFile)) {
+    const key = await saveImage(coverFile, 'blog');
+    if (!key) error = 'Cover images must be JPG, PNG, WebP or GIF and under 5 MB.';
+    else cover = key;
+  }
+  if (!error) {
+    const clash = await db.prepare('SELECT id FROM posts WHERE slug = ? AND id <> ?').bind(v.slug, post?.id ?? 0).first();
+    if (clash) error = `Another post already uses the address /blog/${v.slug}. Change the web address and save again.`;
+  }
+  if (!error) {
+    const status = v.mode === 'draft' ? 'draft' : 'published';
+    let publishedAt: string | null = post?.published_at ?? null;
+    if (v.mode === 'schedule') publishedAt = fromLocalInput(v.when);
+    else if (v.mode === 'publish') publishedAt = post?.status === 'published' && publishedAt && publishedAt <= nowIso() ? publishedAt : nowIso();
+    else publishedAt = null;
+    const vals = [v.slug, v.title, v.excerpt, v.body_md, cover, v.author, status, publishedAt];
+    let savedId = post?.id;
+    if (post) {
+      await db.prepare(
+        `UPDATE posts SET slug=?, title=?, excerpt=?, body_md=?, cover_key=?, author=?, status=?, published_at=?,
+           updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`,
+      ).bind(...vals, post.id).run();
+    } else {
+      const row = await db.prepare(
+        `INSERT INTO posts (slug, title, excerpt, body_md, cover_key, author, status, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+      ).bind(...vals).first<{ id: number }>();
+      savedId = row!.id;
+    }
+    const ok = v.mode === 'draft' ? 'draft' : v.mode === 'schedule' ? 'scheduled' : 'published';
+    return Astro.redirect(`/admin/posts/${savedId}?ok=${ok}`, 303);
+  }
+  if (cover !== (post?.cover_key ?? null) && post) post = { ...post, cover_key: cover };
+}
+const live = post?.status === 'published' && post.published_at && post.published_at <= nowIso();
+---
+<Admin title={isNew ? 'New blog post' : 'Edit blog post'} active="posts">
+  <div slot="actions" class="actions">
+    <a class="abtn light" href="/admin/posts">← All posts</a>
+    {post && (live
+      ? <a class="abtn light" href={`/blog/${post.slug}`} target="_blank" rel="noopener">View on site ↗</a>
+      : <a class="abtn light" href={`/admin/posts/${post.id}/preview`} target="_blank" rel="noopener">Preview ↗</a>)}
+  </div>
+  {error && <p class="flash err" role="alert">{error}</p>}
+  <form method="post" enctype="multipart/form-data" class="editor">
+    <div class="grid main-col">
+      <section class="panel">
+        <div class="field">
+          <label for="title">Title</label>
+          <input id="title" name="title" required maxlength="200" value={v.title} class="title-input" />
+        </div>
+        <div class="field">
+          <label for="excerpt">Short summary</label>
+          <textarea id="excerpt" name="excerpt" rows="2" maxlength="400" placeholder="One or two sentences shown on the Blog page and when the post is shared.">{v.excerpt}</textarea>
+        </div>
+        <div class="field">
+          <label for="body">Post</label>
+          <div class="toolbar" data-toolbar>
+            <button type="button" data-md="## " data-line title="Heading">Heading</button>
+            <button type="button" data-wrap="**" title="Bold"><b>B</b></button>
+            <button type="button" data-wrap="_" title="Italic"><i>I</i></button>
+            <button type="button" data-md="- " data-line title="Bullet list">• List</button>
+            <button type="button" data-md="> " data-line title="Quote">“ Quote</button>
+            <button type="button" data-link title="Link">Link</button>
+            <label class="img-btn">Add image<input type="file" accept={IMAGE_ACCEPT} data-image hidden /></label>
+            <span class="small muted" data-status aria-live="polite"></span>
+          </div>
+          <textarea id="body" name="body_md" rows="22" data-body placeholder="Write here. Leave an empty line between paragraphs.">{v.body_md}</textarea>
+          <p class="hint">Formatting: <code>## Heading</code>, <code>**bold**</code>, <code>_italic_</code>, <code>- list item</code>, <code>[link text](https://…)</code>. Use Preview to see how it looks.</p>
+        </div>
+      </section>
+    </div>
+
+    <aside class="grid side-col">
+      <section class="panel">
+        <h2>Publishing</h2>
+        <fieldset class="modes">
+          <legend class="visually-hidden">When should this post go live?</legend>
+          <label class="check"><input type="radio" name="mode" value="draft" checked={v.mode === 'draft'} /> Draft (not on the site)</label>
+          <label class="check"><input type="radio" name="mode" value="publish" checked={v.mode === 'publish'} /> {live ? 'Live on the site' : 'Publish now'}</label>
+          <label class="check"><input type="radio" name="mode" value="schedule" checked={v.mode === 'schedule'} /> Schedule for later</label>
+          <div class="field when">
+            <label for="when">Go live at (Lagos time)</label>
+            <input id="when" name="when" type="datetime-local" value={v.when} />
+          </div>
+        </fieldset>
+        <button class="abtn save" type="submit">Save</button>
+        {post && <p class="small muted">Last saved {fmtDate(post.updated_at)}</p>}
+      </section>
+
+      <section class="panel">
+        <h2>Cover image</h2>
+        {post?.cover_key && (
+          <>
+            <img class="cover" src={`/media/${post.cover_key}`} alt="Current cover" />
+            <label class="check small"><input type="checkbox" name="remove_cover" /> Remove this cover</label>
+          </>
+        )}
+        <div class="field" style="margin-top:10px">
+          <label for="cover">{post?.cover_key ? 'Replace with' : 'Upload'}</label>
+          <input id="cover" name="cover" type="file" accept={IMAGE_ACCEPT} />
+          <p class="hint">JPG, PNG or WebP, up to 5 MB. Wide images (about 1600 × 900) look best.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Details</h2>
+        <div class="field">
+          <label for="slug">Web address</label>
+          <div class="slug"><span>/blog/</span><input id="slug" name="slug" value={v.slug} placeholder="made-from-the-title" pattern="[a-z0-9\-]*" /></div>
+          <p class="hint">Leave empty to make it from the title.</p>
+        </div>
+        <div class="field">
+          <label for="author">Author</label>
+          <input id="author" name="author" value={v.author} maxlength="100" />
+        </div>
+      </section>
+    </aside>
+  </form>
+
+  {post && (
+    <form method="post" class="delete" data-confirm="Delete this post? This can’t be undone.">
+      <input type="hidden" name="action" value="delete" />
+      <button class="abtn danger sm" type="submit">Delete post</button>
+    </form>
+  )}
+</Admin>
+<style>
+  .editor { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+  @media (max-width: 980px) { .editor { grid-template-columns: 1fr; } }
+  .admin .title-input { font-size: 22px !important; font-weight: 700 !important; }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .toolbar button, .img-btn {
+    border: 2px solid #000; background: #fff; border-radius: 8px; padding: 4px 10px; font: 600 13px var(--font-body); cursor: pointer; color: #000;
+  }
+  .toolbar button:hover, .img-btn:hover { background: var(--lime); }
+  [data-body] { font: 400 16px/1.7 var(--font-body) !important; min-height: 360px; }
+  .modes { border: 0; padding: 0; margin: 0 0 14px; display: grid; gap: 8px; }
+  .when { margin: 4px 0 0 26px; }
+  .modes:not(:has(input[value='schedule']:checked)) .when { display: none; }
+  .save { width: 100%; padding: 12px; font-size: 16px; margin-bottom: 8px; }
+  .cover { border: 2px solid #000; border-radius: 10px; margin-bottom: 8px; width: 100%; }
+  .slug { display: flex; align-items: center; border: 2px solid #000; border-radius: 10px; overflow: hidden; background: #fff; }
+  .slug span { padding: 0 4px 0 10px; color: var(--muted); font-size: 14px; }
+  .admin .field .slug input { border: 0; padding-left: 0; outline-offset: -2px; min-width: 0; }
+  .delete { margin-top: 24px; }
+  code { background: #ecebe6; border-radius: 4px; padding: 0 4px; font-size: 12px; }
+</style>
+<script>
+  const body = document.querySelector<HTMLTextAreaElement>('[data-body]');
+  const bar = document.querySelector<HTMLElement>('[data-toolbar]');
+  const status = document.querySelector<HTMLElement>('[data-status]');
+  const insert = (before: string, after = '', placeholder = '') => {
+    if (!body) return;
+    const { selectionStart: s, selectionEnd: e, value } = body;
+    const sel = value.slice(s, e) || placeholder;
+    body.setRangeText(before + sel + after, s, e, 'end');
+    body.setSelectionRange(s + before.length, s + before.length + sel.length);
+    body.focus();
+  };
+  bar?.addEventListener('click', (ev) => {
+    const b = (ev.target as HTMLElement).closest('button');
+    if (!b || !body) return;
+    if (b.dataset.wrap) insert(b.dataset.wrap, b.dataset.wrap, 'text');
+    else if (b.dataset.link !== undefined) {
+      const href = prompt('Link address (https://…)');
+      if (href && /^(https?:\/\/|\/|mailto:)/.test(href)) insert('[', `](${href})`, 'link text');
+    } else if (b.dataset.md) {
+      const start = body.value.lastIndexOf('\n', body.selectionStart - 1) + 1;
+      body.setRangeText(b.dataset.md, start, start, 'end');
+      body.focus();
+    }
+  });
+  document.querySelector<HTMLInputElement>('[data-image]')?.addEventListener('change', async (ev) => {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file || !status) return;
+    status.textContent = 'Uploading…';
+    const fd = new FormData();
+    fd.append('file', file);
+    try {
+      const res = await fetch('/admin/upload', { method: 'POST', body: fd });
+      const data = (await res.json()) as { url?: string; error?: string };
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      insert('\n\n![', `](${data.url})\n\n`, 'Describe the image');
+      status.textContent = 'Image added.';
+    } catch (e) {
+      status.textContent = (e as Error).message;
+    }
+    input.value = '';
+  });
+  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((f) =>
+    f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm!)) e.preventDefault(); }),
+  );
+  // Warn before leaving with unsaved edits.
+  const editor = document.querySelector<HTMLFormElement>('form.editor');
+  let dirty = false;
+  editor?.addEventListener('input', () => { dirty = true; });
+  editor?.addEventListener('submit', () => { dirty = false; });
+  window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+</script>

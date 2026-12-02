@@ -25,15 +25,35 @@ arrive; the update is idempotent.
 - `posts`: blog (Markdown body, draft/published, scheduled `published_at`).
 - `announcements`: site-wide banner with optional start/end dates.
 - `subscribers`, `campaigns`, `campaign_sends`: email list and campaigns.
-- `admin_users`: dashboard roles.
+- `admin_users`, `admin_sessions`, `login_attempts`: dashboard sign-in.
+- `contact_messages`: Contact page inbox.
 
-### Planned: admin dashboard (phase 2)
+## Admin dashboard (`/admin`)
 
-The dashboard will live in this same project under `/admin`, protected by
-Cloudflare Access (Zero Trust, free for small teams), and read/write the tables
-above: manage orders and fulfilment, publish blog posts (with R2 image upload),
-schedule announcements, and build/send email campaigns from the Figma mail
-templates through an email provider (e.g. Resend or Cloudflare Email Service).
+Built into the same Worker. Every `/admin` page is guarded by `src/middleware.ts`
+(signed-in session required, `no-store`, `noindex`); Astro's origin check blocks
+cross-site form posts.
+
+| Path | What it does |
+| --- | --- |
+| `/admin` | Overview: orders to ship, sales this month and all time, stock, banner |
+| `/admin/orders` | Filter by status, search, open an order, mark shipped (with tracking), notes, refunds/cancel, re-check payment with Paystack, CSV export |
+| `/admin/posts` | Blog: Markdown editor with toolbar, cover and inline image upload to R2, draft / publish / schedule, admin-only preview |
+| `/admin/announcements` | Site banner: add, edit, schedule (start/end), switch on/off |
+| `/admin/messages` | Contact form inbox: reply by email, mark read, archive |
+| `/admin/subscribers` | Email list, search, CSV export |
+| `/admin/account` | Change password; owners add/remove people and issue temporary passwords |
+
+**Sign-in.** Email + password (PBKDF2-SHA256, 100k iterations), 14-day
+server-side sessions stored as SHA-256 hashes in `admin_sessions`, and
+throttling after repeated failures (`login_attempts`). Roles: `owner` (can add
+people) and `editor`.
+
+**First owner.** Set the `ADMIN_SETUP_KEY` secret (`wrangler secret put
+ADMIN_SETUP_KEY`, any long random string), open `/admin/setup`, enter the key
+and create the owner account. The setup page closes itself once an owner exists.
+
+Email campaigns (from the Figma "Mail & Socials" templates) are the next phase.
 
 ## Pages
 
@@ -73,6 +93,7 @@ npx wrangler login
 npm run deploy                      # first deploy auto-creates the D1 database and R2 bucket
 npm run db:migrate:remote
 npx wrangler secret put PAYSTACK_SECRET_KEY
+npx wrangler secret put ADMIN_SETUP_KEY   # then open /admin/setup once
 ```
 
 Then:

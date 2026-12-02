@@ -1,0 +1,91 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { env } from '../../lib/env';
+import { formatNaira } from '../../lib/money';
+import { ORDER_STATUS, fmtDate } from '../../lib/admin';
+
+const db = env.DB;
+// "This month" in Lagos time (UTC+1).
+const monthStart = new Date(new Date(Date.now() + 36e5).toISOString().slice(0, 7) + '-01T00:00:00+01:00').toISOString();
+const stats = await db.prepare(
+  `SELECT
+     (SELECT COUNT(*) FROM orders WHERE status = 'paid') AS to_ship,
+     (SELECT COUNT(*) FROM orders WHERE status IN ('paid','fulfilled') AND paid_at >= ?1) AS month_orders,
+     (SELECT COALESCE(SUM(total_kobo),0) FROM orders WHERE status IN ('paid','fulfilled') AND paid_at >= ?1) AS month_revenue,
+     (SELECT COALESCE(SUM(total_kobo),0) FROM orders WHERE status IN ('paid','fulfilled')) AS all_revenue,
+     (SELECT COUNT(*) FROM subscribers WHERE status = 'subscribed') AS subs,
+     (SELECT COUNT(*) FROM contact_messages WHERE status = 'new') AS messages,
+     (SELECT COUNT(*) FROM posts WHERE status = 'published' AND published_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')) AS posts`,
+).bind(monthStart).first<Record<string, number>>();
+const recent = (await db.prepare(
+  `SELECT id, reference, status, customer_name, total_kobo, created_at FROM orders
+   WHERE status <> 'pending' OR created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 day')
+   ORDER BY created_at DESC LIMIT 8`,
+).all<{ id: number; reference: string; status: string; customer_name: string; total_kobo: number; created_at: string }>()).results;
+const stock = (await db.prepare('SELECT name, stock FROM products WHERE active = 1 ORDER BY id').all<{ name: string; stock: number | null }>()).results;
+const banner = await db.prepare(
+  `SELECT message FROM announcements WHERE active = 1
+     AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+     AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+   ORDER BY created_at DESC LIMIT 1`,
+).first<{ message: string }>();
+const s = stats ?? {};
+const first = (Astro.locals.admin?.name || '').split(' ')[0];
+---
+<Admin title={first ? `Hi ${first}` : 'Overview'} active="home">
+  <div class="grid stats">
+    <a class="stat" href="/admin/orders?status=paid" style={s.to_ship ? 'background:var(--lime)' : ''}><b>{s.to_ship ?? 0}</b><span>Orders to ship</span></a>
+    <a class="stat" href="/admin/orders"><b>{formatNaira(s.month_revenue ?? 0)}</b><span>Sales this month ({s.month_orders ?? 0} orders)</span></a>
+    <a class="stat" href="/admin/orders"><b>{formatNaira(s.all_revenue ?? 0)}</b><span>Sales all time</span></a>
+    <a class="stat" href="/admin/subscribers"><b>{s.subs ?? 0}</b><span>Email subscribers</span></a>
+    <a class="stat" href="/admin/messages"><b>{s.messages ?? 0}</b><span>New messages</span></a>
+    <a class="stat" href="/admin/posts"><b>{s.posts ?? 0}</b><span>Blog posts live</span></a>
+  </div>
+
+  <div class="grid cols-2" style="margin-top:20px">
+    <section class="panel">
+      <div class="head"><h2>Latest orders</h2><a href="/admin/orders" class="small">All orders →</a></div>
+      {recent.length === 0 ? <p class="empty">No orders yet. They’ll show up here as soon as someone checks out.</p> : (
+        <ul class="feed">
+          {recent.map((o) => (
+            <li>
+              <a href={`/admin/orders/${o.id}`}><b>{o.customer_name}</b><span class="muted small">{fmtDate(o.created_at)}</span></a>
+              <span class="r"><span class={`pill ${ORDER_STATUS[o.status]?.tone ?? 'grey'}`}>{ORDER_STATUS[o.status]?.label ?? o.status}</span><b>{formatNaira(o.total_kobo)}</b></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+    <div class="grid">
+      <section class="panel">
+        <div class="head"><h2>Site banner</h2><a href="/admin/announcements" class="small">Change →</a></div>
+        {banner ? <p class="banner-now">{banner.message}</p> : <p class="muted">No banner is showing right now.</p>}
+      </section>
+      <section class="panel">
+        <h2>Stock</h2>
+        <ul class="feed">
+          {stock.map((p) => <li><span>{p.name}</span><b>{p.stock == null ? 'No limit' : `${p.stock} left`}</b></li>)}
+        </ul>
+      </section>
+      <section class="panel quick">
+        <h2>Quick actions</h2>
+        <div class="actions">
+          <a class="abtn" href="/admin/posts/new">Write a blog post</a>
+          <a class="abtn light" href="/admin/announcements">Update the banner</a>
+          <a class="abtn light" href="/admin/orders.csv">Download orders (CSV)</a>
+        </div>
+      </section>
+    </div>
+  </div>
+</Admin>
+<style>
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .head a { color: var(--purple); font-weight: 700; }
+  .feed { list-style: none; padding: 0; margin: 0; display: grid; }
+  .feed li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e6e3da; }
+  .feed li:last-child { border-bottom: 0; }
+  .feed a { display: grid; text-decoration: none; min-width: 0; }
+  .feed .r { display: flex; gap: 10px; align-items: center; }
+  .banner-now { background: #000; color: #fff; border-radius: 10px; padding: 10px 14px; font-weight: 600; }
+  @media (max-width: 520px) { .feed .r { flex-direction: column; align-items: flex-end; gap: 4px; } }
+</style>

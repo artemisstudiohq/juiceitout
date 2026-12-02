@@ -1,0 +1,70 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { env } from '../../lib/env';
+import { fmtDate } from '../../lib/admin';
+
+const PER_PAGE = 50;
+const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
+const page = Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1);
+const like = `%${q.replace(/[%_]/g, '')}%`;
+const where = q ? 'WHERE email LIKE ?1 OR name LIKE ?1' : '';
+const counts = await env.DB.prepare(
+  `SELECT SUM(status = 'subscribed') AS subscribed, SUM(status <> 'subscribed') AS left_list,
+     SUM(status = 'subscribed' AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')) AS recent
+   FROM subscribers`,
+).first<{ subscribed: number | null; left_list: number | null; recent: number | null }>();
+const stmt = env.DB.prepare(`SELECT COUNT(*) AS n FROM subscribers ${where}`);
+const total = (await (q ? stmt.bind(like) : stmt).first<{ n: number }>())?.n ?? 0;
+const listStmt = env.DB.prepare(
+  `SELECT email, name, source, status, created_at FROM subscribers ${where} ORDER BY created_at DESC LIMIT ${PER_PAGE} OFFSET ${(page - 1) * PER_PAGE}`,
+);
+const rows = (await (q ? listStmt.bind(like) : listStmt).all<{ email: string; name: string; source: string; status: string; created_at: string }>()).results;
+const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+const src: Record<string, string> = { newsletter: 'Footer sign-up', checkout: 'At checkout', import: 'Imported' };
+const pageLink = (p: number) => `/admin/subscribers?${new URLSearchParams({ ...(q ? { q } : {}), page: String(p) })}`;
+---
+<Admin title="Subscribers" active="subscribers">
+  <a slot="actions" class="abtn light" href="/admin/subscribers.csv">Download CSV</a>
+  <div class="grid stats">
+    <div class="stat"><b>{counts?.subscribed ?? 0}</b><span>On the list</span></div>
+    <div class="stat"><b>{counts?.recent ?? 0}</b><span>Joined in the last 30 days</span></div>
+    <div class="stat"><b>{counts?.left_list ?? 0}</b><span>Unsubscribed</span></div>
+  </div>
+  <form class="search" method="get" role="search">
+    <input name="q" type="search" value={q} placeholder="Search email or name" aria-label="Search subscribers" />
+    <button class="abtn" type="submit">Search</button>
+  </form>
+  <section class="panel">
+    {rows.length === 0 ? <p class="empty">{q ? 'No one matches that search.' : 'No subscribers yet.'}</p> : (
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Email</th><th>Name</th><th>Joined from</th><th>Status</th><th>Date</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td><b>{r.email}</b></td>
+                <td>{r.name || '—'}</td>
+                <td class="small">{src[r.source] ?? r.source}</td>
+                <td><span class={`pill ${r.status === 'subscribed' ? 'green' : 'grey'}`}>{r.status === 'subscribed' ? 'Subscribed' : r.status === 'bounced' ? 'Bounced' : 'Unsubscribed'}</span></td>
+                <td class="small">{fmtDate(r.created_at, false)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+    {pages > 1 && (
+      <nav class="pager" aria-label="Pages">
+        {page > 1 && <a class="abtn light sm" href={pageLink(page - 1)}>← Newer</a>}
+        <span class="small muted">Page {page} of {pages}</span>
+        {page < pages && <a class="abtn light sm" href={pageLink(page + 1)}>Older →</a>}
+      </nav>
+    )}
+  </section>
+  <p class="small muted" style="margin-top:10px">Email campaigns to this list come in the next update.</p>
+</Admin>
+<style>
+  .search { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 14px; }
+  .search input { flex: 1 1 260px; border: 2px solid #000; border-radius: 10px; padding: 9px 12px; font: 500 15px var(--font-body); min-width: 0; }
+  .pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
+</style>

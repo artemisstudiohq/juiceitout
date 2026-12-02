@@ -1,0 +1,142 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { env } from '../../lib/env';
+import { fmtDate, str } from '../../lib/admin';
+import { SESSION_COOKIE, hashPassword, passwordProblem, randomToken, sha256Hex, verifyPassword } from '../../lib/auth';
+
+const db = env.DB;
+const me = Astro.locals.admin!;
+const isOwner = me.role === 'owner';
+let error = '';
+let shared: { email: string; password: string } | null = null; // a temporary password to show once
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = str(form, 'action', 20);
+  if (action === 'password') {
+    const row = await db.prepare('SELECT password_hash FROM admin_users WHERE id = ?').bind(me.id).first<{ password_hash: string }>();
+    const next = String(form.get('new') ?? '');
+    if (!(await verifyPassword(String(form.get('current') ?? ''), row?.password_hash))) error = 'Your current password is wrong.';
+    else if (passwordProblem(next)) error = passwordProblem(next)!;
+    else if (next !== String(form.get('confirm') ?? '')) error = 'The two new passwords don’t match.';
+    else {
+      // Changing the password signs out every other device.
+      await db.batch([
+        db.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').bind(await hashPassword(next), me.id),
+        db.prepare('DELETE FROM admin_sessions WHERE admin_id = ? AND id <> ?').bind(me.id, await sha256Hex(Astro.cookies.get(SESSION_COOKIE)?.value ?? '')),
+      ]);
+      return Astro.redirect('/admin/account?ok=password', 303);
+    }
+  } else if (isOwner && action === 'invite') {
+    const email = str(form, 'email', 200).toLowerCase();
+    const name = str(form, 'name', 100);
+    const role = str(form, 'role', 10) === 'owner' ? 'owner' : 'editor';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = 'Please enter a valid email.';
+    else if (await db.prepare('SELECT 1 FROM admin_users WHERE email = ? AND password_hash IS NOT NULL').bind(email).first()) error = 'That person already has an account.';
+    else {
+      const password = randomToken(9);
+      await db.prepare(
+        `INSERT INTO admin_users (email, name, role, password_hash) VALUES (?, ?, ?, ?)
+         ON CONFLICT(email) DO UPDATE SET name = excluded.name, role = excluded.role, password_hash = excluded.password_hash`,
+      ).bind(email, name, role, await hashPassword(password)).run();
+      shared = { email, password };
+    }
+  } else if (isOwner && (action === 'reset' || action === 'remove')) {
+    const id = Number.parseInt(str(form, 'id', 12), 10) || 0;
+    const target = await db.prepare('SELECT id, email, role FROM admin_users WHERE id = ?').bind(id).first<{ id: number; email: string; role: string }>();
+    if (target && target.id !== me.id) {
+      if (action === 'reset') {
+        const password = randomToken(9);
+        await db.batch([
+          db.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').bind(await hashPassword(password), id),
+          db.prepare('DELETE FROM admin_sessions WHERE admin_id = ?').bind(id),
+        ]);
+        shared = { email: target.email, password };
+      } else {
+        await db.prepare('DELETE FROM admin_users WHERE id = ?').bind(id).run();
+        return Astro.redirect('/admin/account?ok=deleted', 303);
+      }
+    }
+  }
+}
+
+const team = isOwner
+  ? (await db.prepare('SELECT id, email, name, role, last_login_at FROM admin_users WHERE password_hash IS NOT NULL ORDER BY role DESC, created_at')
+      .all<{ id: number; email: string; name: string; role: string; last_login_at: string | null }>()).results
+  : [];
+---
+<Admin title="Account" active="account">
+  {error && <p class="flash err" role="alert">{error}</p>}
+  {shared && (
+    <div class="panel shared" role="status">
+      <h2>Temporary password for {shared.email}</h2>
+      <p>Send them this, then ask them to change it under Account after signing in. It won’t be shown again.</p>
+      <p class="pw"><code>{shared.password}</code></p>
+      <p class="small">Sign-in page: <b>{new URL('/admin/login', Astro.url).toString()}</b></p>
+    </div>
+  )}
+  <div class="grid cols-2" style={shared ? 'margin-top:20px' : ''}>
+    <section class="panel">
+      <h2>Change your password</h2>
+      <p class="small muted" style="margin-bottom:12px">Signed in as {me.email} ({me.role === 'owner' ? 'Owner' : 'Editor'})</p>
+      <form method="post">
+        <input type="hidden" name="action" value="password" />
+        <input type="hidden" name="username" value={me.email} autocomplete="username" />
+        <div class="field"><label for="current">Current password</label><input id="current" name="current" type="password" required autocomplete="current-password" /></div>
+        <div class="field"><label for="new">New password (10+ characters)</label><input id="new" name="new" type="password" minlength="10" required autocomplete="new-password" /></div>
+        <div class="field"><label for="confirm">Type it again</label><input id="confirm" name="confirm" type="password" minlength="10" required autocomplete="new-password" /></div>
+        <button class="abtn" type="submit">Change password</button>
+      </form>
+    </section>
+
+    {isOwner && (
+      <section class="panel">
+        <h2>People who can sign in</h2>
+        <ul class="team">
+          {team.map((t) => (
+            <li>
+              <div>
+                <b>{t.name || t.email}</b> <span class={`pill ${t.role === 'owner' ? 'purple' : 'grey'}`}>{t.role === 'owner' ? 'Owner' : 'Editor'}</span>
+                <p class="small muted">{t.email} · last signed in {fmtDate(t.last_login_at)}</p>
+              </div>
+              {t.id !== me.id && (
+                <div class="actions">
+                  <form method="post"><input type="hidden" name="action" value="reset" /><input type="hidden" name="id" value={t.id} /><button class="abtn light sm">New password</button></form>
+                  <form method="post" data-confirm={`Remove ${t.email}? They won’t be able to sign in.`}><input type="hidden" name="action" value="remove" /><input type="hidden" name="id" value={t.id} /><button class="abtn danger sm">Remove</button></form>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
+        <h2 style="margin-top:20px">Add someone</h2>
+        <form method="post">
+          <input type="hidden" name="action" value="invite" />
+          <div class="row">
+            <div class="field"><label for="i-name">Name</label><input id="i-name" name="name" required /></div>
+            <div class="field"><label for="i-email">Email</label><input id="i-email" name="email" type="email" required /></div>
+          </div>
+          <div class="field">
+            <label for="i-role">Access</label>
+            <select id="i-role" name="role">
+              <option value="editor">Editor: orders, blog, banner and messages</option>
+              <option value="owner">Owner: everything, including adding people</option>
+            </select>
+          </div>
+          <button class="abtn" type="submit">Create account</button>
+        </form>
+      </section>
+    )}
+  </div>
+</Admin>
+<style>
+  .shared { background: var(--citron); }
+  .pw code { display: inline-block; font-size: 22px; background: #fff; border: 2px solid #000; border-radius: 10px; padding: 6px 14px; margin: 10px 0; user-select: all; }
+  .team { list-style: none; padding: 0; margin: 0; display: grid; }
+  .team li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; padding: 12px 0; border-bottom: 1px solid #e6e3da; }
+  .team b { color: #000; }
+</style>
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((f) =>
+    f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm!)) e.preventDefault(); }),
+  );
+</script>
