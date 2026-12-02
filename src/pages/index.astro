@@ -2,6 +2,13 @@
 import Base from '../layouts/Base.astro';
 import Header from '../components/Header.astro';
 import Carousel from '../components/Carousel.astro';
+import BlogCard from '../components/BlogCard.astro';
+import { env } from '../lib/env';
+import { listPublishedPosts } from '../lib/db';
+
+// Latest three published posts; new posts push older ones off automatically.
+const latestPosts = await listPublishedPosts(env.DB, 3).catch(() => []);
+const postTints = ['var(--sky)', 'var(--citron)', 'var(--blush)'];
 
 const benefits = [
   { bg: 'var(--sky)', icon: '🗓️', title: 'Turns “Someday” into “Today”', text: 'You know those ideas that sit in the back of your mind, waiting for the right moment? This journal makes sure that moment is now. It transforms your excitement and inspiration into real, tangible steps – no more waiting for the “perfect time.”' },
@@ -242,6 +249,23 @@ const faqs = [
       </div>
     </div>
   </section>
+
+  <!-- Latest from the blog -->
+  {latestPosts.length > 0 && (
+    <section class="section blog-sec">
+      <div class="container stack">
+        <hr class="rule" />
+        <div class="section-head">
+          <p class="eyebrow">Fresh From The Blog</p>
+          <h2 class="h2">Ideas, Prompts &amp; Stories</h2>
+        </div>
+        <div class="blog-grid">
+          {latestPosts.map((p, i) => <BlogCard post={p} tint={postTints[i % postTints.length]} />)}
+        </div>
+        <div class="blog-more"><a class="btn" href="/blog">Read More Blogs</a></div>
+      </div>
+    </section>
+  )}
 </Base>
 
 <style>
@@ -355,6 +379,11 @@ const faqs = [
     .quote { flex-direction: column; align-items: flex-start; }
     .quote img { width: 120px; height: 144px; }
   }
+
+  /* ---------- Latest blog posts ---------- */
+  .blog-grid { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  @media (min-width: 760px) { .blog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  .blog-more { display: flex; justify-content: center; margin-top: 8px; }
 
   /* ---------- FAQ ---------- */
   .rule { border: 0; border-top: 1px solid #575757; width: 100%; margin: 0 0 clamp(24px, 4vw, 48px); }
