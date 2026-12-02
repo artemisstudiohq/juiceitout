@@ -16,7 +16,8 @@
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",
     "astro": "^7.4.14",
-    "marked": "^18.4.0"
+    "marked": "^18.4.0",
+    "postal-mime": "^4.2.1"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

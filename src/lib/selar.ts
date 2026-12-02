@@ -86,3 +86,20 @@ export function matchProduct<T extends { slug: string; name: string }>(title: st
   }
   return null;
 }
+
+/**
+ * Free route (no Zapier webhooks): an "Email by Zapier" step sends each sale to
+ * sales@<domain> as lines like "order_id: 123". Cloudflare Email Routing hands
+ * that address to this Worker. HTML bodies are flattened to text first.
+ */
+export function parseSaleEmail(text: string, html = ''): Record<string, string> {
+  const body = text.trim()
+    ? text
+    : html.replace(/<br\s*\/?>|<\/(p|div|tr|li)>/gi, '\n').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&');
+  const out: Record<string, string> = {};
+  for (const line of body.split(/\r?\n/)) {
+    const m = line.match(/^\s*([a-z_]+)\s*:\s*(.*?)\s*$/i);
+    if (m && !(m[1].toLowerCase() in out)) out[m[1].toLowerCase()] = m[2];
+  }
+  return out;
+}

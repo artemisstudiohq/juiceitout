@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchProduct, nairaToKobo, parseSelarSale } from '../src/lib/selar';
+import { matchProduct, nairaToKobo, parseSaleEmail, parseSelarSale } from '../src/lib/selar';
 
 describe('selar sales', () => {
   it('reads naira amounts', () => {
@@ -25,5 +25,12 @@ describe('selar sales', () => {
     expect(matchProduct('pocket-buddy', rows)?.slug).toBe('pocket-buddy');
     expect(matchProduct('Halftone Brush Pack', rows)).toBeNull();
     expect(matchProduct('', rows)).toBeNull();
+  });
+});
+
+describe('selar sale emails', () => {
+  it('reads field lines from text or html', () => {
+    expect(parseSaleEmail('key: abc\norder_id: 55\nEmail: a@b.co\nnote: x: y')).toEqual({ key: 'abc', order_id: '55', email: 'a@b.co', note: 'x: y' });
+    expect(parseSaleEmail('', '<p>order_id: 9</p><div>amount: ₦25,000</div>')).toMatchObject({ order_id: '9', amount: '₦25,000' });
   });
 });
