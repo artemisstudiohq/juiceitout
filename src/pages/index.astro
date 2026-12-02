@@ -211,7 +211,7 @@ const faqs = [
         <p class="body-lg" style="line-height:1.5">The world’s greatest inventions started with a simple idea—and the courage to pursue it. This journal helps you move from thought to action, ensuring no dream stays locked away.</p>
       </div>
     </div>
-    <Carousel label="What people say" controls="dots">
+    <Carousel label="What people say" controls="dots" autoplay={6000}>
       {testimonials.map((t) => (
         <figure class="quote outlined" style={`background:${t.bg}`}>
           <img src="/images/testimonial.webp" alt="" width="500" height="607" loading="lazy" />

@@ -1,9 +1,14 @@
 ---
 /** Horizontal scroll-snap carousel that bleeds off the right edge, with arrow or dot controls. */
-interface Props { label: string; controls?: 'arrows' | 'dots' }
-const { label, controls = 'arrows' } = Astro.props;
+interface Props {
+  label: string;
+  controls?: 'arrows' | 'dots';
+  /** Advance to the next item every N milliseconds, looping back to the start. */
+  autoplay?: number;
+}
+const { label, controls = 'arrows', autoplay } = Astro.props;
 ---
-<div class="carousel" data-carousel data-controls={controls}>
+<div class="carousel" data-carousel data-controls={controls} data-autoplay={autoplay}>
   <div class="track" role="region" aria-label={label} tabindex="0" data-track>
     <slot />
   </div>
@@ -56,6 +61,25 @@ const { label, controls = 'arrows' } = Astro.props;
         [...dots.children].forEach((d, j) => d.classList.toggle('on', j === i));
       }
     };
+    // Auto-advance; pauses while the visitor hovers, focuses or touches the carousel.
+    const delay = Number(root.dataset.autoplay);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (delay > 0 && !reduced && items.length > 1) {
+      let paused = false;
+      const pause = () => { paused = true; };
+      const resume = () => { paused = false; };
+      root.addEventListener('mouseenter', pause);
+      root.addEventListener('mouseleave', resume);
+      root.addEventListener('focusin', pause);
+      root.addEventListener('focusout', resume);
+      root.addEventListener('touchstart', pause, { passive: true });
+      root.addEventListener('touchend', () => setTimeout(resume, delay), { passive: true });
+      setInterval(() => {
+        if (paused || document.hidden) return;
+        const atEnd = track.scrollLeft >= track.scrollWidth - track.clientWidth - 2;
+        track.scrollTo({ left: atEnd ? 0 : track.scrollLeft + step(), behavior: 'smooth' });
+      }, delay);
+    }
     track.addEventListener('scroll', update, { passive: true });
     window.addEventListener('resize', update);
     update();
