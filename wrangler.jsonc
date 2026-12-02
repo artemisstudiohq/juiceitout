@@ -6,6 +6,7 @@
   // Custom entry: Astro for web requests + a cron that sends queued emails.
   // `assets` is filled in by the Astro Cloudflare adapter at build time.
   "main": "./src/worker.ts",
+  "routes": [{ "pattern": "juiceitouthub.com", "custom_domain": true }, { "pattern": "www.juiceitouthub.com", "custom_domain": true }],
   "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true },
 
@@ -16,8 +17,8 @@
     "PAYSTACK_PUBLIC_KEY": "pk_test_replace_me",
     "CURRENCY": "NGN",
     // Sender for all emails. The domain must be verified in Resend before sending.
-    "EMAIL_FROM": "Juice It Out <hello@juiceitout.com>",
-    "EMAIL_REPLY_TO": "community@juiceitout.com"
+    "EMAIL_FROM": "Juice It Out <hello@juiceitouthub.com>",
+    "EMAIL_REPLY_TO": "community@juiceitouthub.com"
   },
 
   // D1 database and R2 bucket are auto-provisioned on first `wrangler deploy`.

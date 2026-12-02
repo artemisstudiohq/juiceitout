@@ -180,7 +180,7 @@ export function renderEmail(c: EmailContent, o: RenderOptions): string {
       <a href="https://instagram.com/juiceitout1" style="color:#555;">Instagram</a> &nbsp;·&nbsp;
       <a href="https://web.facebook.com/profile.php?id=61572443378802" style="color:#555;">Facebook</a> &nbsp;·&nbsp;
       <a href="${esc(site)}" style="color:#555;">Website</a> &nbsp;·&nbsp;
-      <a href="mailto:community@juiceitout.com" style="color:#555;">community@juiceitout.com</a>
+      <a href="mailto:community@juiceitouthub.com" style="color:#555;">community@juiceitouthub.com</a>
     </p>
     <p style="margin:0;font-family:${FONT};font-size:12px;line-height:1.6;color:#777;">
       ${esc(o.reason ?? 'You’re getting this because you joined the Juice It Out list.')}
