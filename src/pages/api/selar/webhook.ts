@@ -25,5 +25,6 @@ export const POST: APIRoute = async ({ request, url }) => {
     .run();
   if (!sale) return new Response('missing order_id or email', { status: 422 });
   const id = await recordSelarSale(env.DB, sale);
+  if (id === 'other-product') return Response.json({ ok: true, ignored: 'not a Juice It Out product' });
   return Response.json({ ok: true, order: id, duplicate: id === null });
 };

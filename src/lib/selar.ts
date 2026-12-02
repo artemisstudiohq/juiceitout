@@ -49,15 +49,12 @@ export function parseSelarSale(o: Record<string, unknown>): SelarSale | null {
   };
 }
 
-/** Saves a paid order once per Selar reference. Returns the order id, or null if it was already saved. */
-export async function recordSelarSale(db: D1Database, s: SelarSale): Promise<number | null> {
-  const product =
-    (await db
-      .prepare('SELECT id, name, price_kobo FROM products WHERE slug = ?1 OR lower(name) = lower(?1) OR lower(?1) LIKE \'%\' || lower(name) || \'%\' ORDER BY id LIMIT 1')
-      .bind(s.product)
-      .first<{ id: number; name: string; price_kobo: number }>()) ??
-    (await db.prepare("SELECT id, name, price_kobo FROM products WHERE slug = 'ideas-journal'").first<{ id: number; name: string; price_kobo: number }>());
-  if (!product) throw new Error('no product to attach the Selar sale to');
+/** Saves a paid order once per Selar reference. Returns the order id, null if it was already saved, or 'other-product' for a sale that isn't one of ours. */
+export async function recordSelarSale(db: D1Database, s: SelarSale): Promise<number | null | 'other-product'> {
+  // Only Juice It Out products: the Selar account may sell other things too.
+  const rows = (await db.prepare('SELECT id, slug, name, price_kobo FROM products').all<{ id: number; slug: string; name: string; price_kobo: number }>()).results;
+  const product = matchProduct(s.product, rows);
+  if (!product) return 'other-product';
   const total = s.totalKobo || product.price_kobo * s.quantity;
   const unit = Math.round(total / s.quantity);
   const row = await db
@@ -75,4 +72,17 @@ export async function recordSelarSale(db: D1Database, s: SelarSale): Promise<num
     .bind(row.id, product.id, product.name, unit, s.quantity)
     .run();
   return row.id;
+}
+
+const norm = (v: string) => ` ${v.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()} `;
+
+/** "JIO Ideas Journal", "Juice It Out – Ideas Journal (Hardcover)" or "ideas-journal" all match the Ideas Journal. */
+export function matchProduct<T extends { slug: string; name: string }>(title: string, rows: T[]): T | null {
+  if (!title.trim()) return null;
+  const t = norm(title);
+  for (const r of rows) {
+    const core = norm(r.name.replace(/^\s*jio\b[\s-]*/i, ''));
+    if (t === norm(r.slug) || t.includes(norm(r.slug.replace(/-/g, ' '))) || t.includes(core)) return r;
+  }
+  return null;
 }

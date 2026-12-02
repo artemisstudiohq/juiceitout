@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nairaToKobo, parseSelarSale } from '../src/lib/selar';
+import { matchProduct, nairaToKobo, parseSelarSale } from '../src/lib/selar';
 
 describe('selar sales', () => {
   it('reads naira amounts', () => {
@@ -17,5 +17,13 @@ describe('selar sales', () => {
   });
   it('falls back to quantity 1', () => {
     expect(parseSelarSale({ order_id: '1', email: 'a@b.co', quantity: '-3' })?.quantity).toBe(1);
+  });
+  it('matches only Juice It Out products', () => {
+    const rows = [{ slug: 'ideas-journal', name: 'JIO Ideas Journal' }, { slug: 'pocket-buddy', name: 'JIO Pocket Buddy' }];
+    expect(matchProduct('Juice It Out – Ideas Journal (Hardcover)', rows)?.slug).toBe('ideas-journal');
+    expect(matchProduct('JIO POCKET BUDDY', rows)?.slug).toBe('pocket-buddy');
+    expect(matchProduct('pocket-buddy', rows)?.slug).toBe('pocket-buddy');
+    expect(matchProduct('Halftone Brush Pack', rows)).toBeNull();
+    expect(matchProduct('', rows)).toBeNull();
   });
 });
