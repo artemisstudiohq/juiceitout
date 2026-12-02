@@ -1,0 +1,19 @@
+---
+/** The wide header banner at the top of a blog post. Falls back to the thumbnail when no banner was uploaded. */
+interface Props { post: { banner_key?: string | null; cover_key: string | null; title: string } }
+const { post } = Astro.props;
+const key = post.banner_key || post.cover_key;
+---
+{key && (
+  <div class="post-banner">
+    <img src={`/media/${key}`} alt="" fetchpriority="high" />
+  </div>
+)}
+<style>
+  .post-banner { width: min(1064px, 100% - 2 * var(--gutter)); margin: clamp(20px, 3vw, 36px) auto 0; }
+  .post-banner img {
+    display: block; width: 100%; aspect-ratio: 5 / 2; object-fit: cover;
+    border: var(--border); border-radius: 16px; box-shadow: 6px 6px 0 #000;
+  }
+  @media (max-width: 760px) { .post-banner img { aspect-ratio: 16 / 9; box-shadow: 4px 4px 0 #000; } }
+</style>

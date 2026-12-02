@@ -28,6 +28,7 @@ export interface Post {
   excerpt: string;
   body_md: string;
   cover_key: string | null;
+  banner_key?: string | null;
   author: string;
   published_at: string | null;
 }
@@ -46,7 +47,7 @@ export const listPublishedPosts = async (db: D1Database, limit = 20) =>
   (
     await db
       .prepare(
-        `SELECT id, slug, title, excerpt, cover_key, author, published_at, '' AS body_md
+        `SELECT id, slug, title, excerpt, cover_key, banner_key, author, published_at, '' AS body_md
          FROM posts WHERE status = 'published' AND published_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')
          ORDER BY published_at DESC LIMIT ?`,
       )
