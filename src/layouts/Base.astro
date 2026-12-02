@@ -6,8 +6,8 @@ import AnnouncementBar from '../components/AnnouncementBar.astro';
 import { env } from '../lib/env';
 import { getActiveAnnouncement } from '../lib/db';
 
-interface Props { title?: string; description?: string; image?: string }
-const { title, description = 'The Juice It Out Ideas Journal: a guided journal for capturing, shaping and acting on your ideas.', image } = Astro.props;
+interface Props { title?: string; description?: string; image?: string; /** The page renders <Header /> itself (e.g. inside the landing hero). */ ownHeader?: boolean }
+const { title, description = 'The Juice It Out Ideas Journal: a guided journal for capturing, shaping and acting on your ideas.', image, ownHeader = false } = Astro.props;
 const fullTitle = title ? `${title} · Juice It Out` : 'Juice It Out Ideas Journal';
 const announcement = await getActiveAnnouncement(env.DB).catch(() => null);
 ---
@@ -22,10 +22,13 @@ const announcement = await getActiveAnnouncement(env.DB).catch(() => null);
     <meta property="og:description" content={description} />
     {image && <meta property="og:image" content={new URL(image, Astro.url).toString()} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,700&family=Inter:wght@500;600;700&display=swap" rel="stylesheet" />
   </head>
   <body>
     <AnnouncementBar announcement={announcement} />
-    <Header />
+    {!ownHeader && <Header />}
     <main><slot /></main>
     <Footer />
   </body>

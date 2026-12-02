@@ -9,4 +9,5 @@ export default defineConfig({
   output: 'server',
   adapter: cloudflare({ imageService: 'passthrough' }),
   site: 'https://juiceitout.workers.dev',
+  devToolbar: { enabled: false },
 });

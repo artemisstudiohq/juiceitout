@@ -35,6 +35,25 @@ above: manage orders and fulfilment, publish blog posts (with R2 image upload),
 schedule announcements, and build/send email campaigns from the Figma mail
 templates through an email provider (e.g. Resend or Cloudflare Email Service).
 
+## Pages
+
+Styled from the Figma file "JIO-Mails", page "Website" (desktop frames; mobile is
+responsive CSS). Images exported from Figma live in `public/images/`.
+
+| Path | Page |
+| --- | --- |
+| `/` | Landing page |
+| `/about`, `/contact` | About, Contact (form saves to `contact_messages`) |
+| `/products` | Catalogue |
+| `/products/<slug>` | Ideas Journal, Echoes & Light, The Soul Dump, Pocket Buddy |
+| `/journal` | Short link to `/products/ideas-journal` |
+| `/journal/checkout?product=<slug>` | Paystack checkout for any active product |
+| `/blog`, `/blog/<slug>` | Blog |
+
+Catalogue copy lives in `src/data/products.ts`. Prices for products on sale come
+from the `products` table (Ideas Journal ₦25,000, Pocket Buddy ₦3,500); Echoes &
+Light and The Soul Dump show "Coming Soon" with the design's prices.
+
 ## Local development
 
 ```sh

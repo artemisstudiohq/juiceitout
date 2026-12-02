@@ -4,22 +4,25 @@ import { getProduct, subscribe } from '../../lib/db';
 import { parseCheckout } from '../../lib/orders';
 import { initializeTransaction, newReference } from '../../lib/paystack';
 
-const PRODUCT_SLUG = 'ideas-journal';
-
-function back(errors: string[]) {
-  const q = new URLSearchParams({ error: errors.join(' ') });
-  return new Response(null, { status: 303, headers: { Location: `/journal/checkout?${q}` } });
-}
+const DEFAULT_SLUG = 'ideas-journal';
 
 export const POST: APIRoute = async ({ request }) => {
-  const parsed = parseCheckout(await request.formData());
+  const form = await request.formData();
+  // Any active product in the database can be ordered; the slug only picks which.
+  const slug = String(form.get('product') ?? '').trim() || DEFAULT_SLUG;
+  const back = (errors: string[]) => {
+    const q = new URLSearchParams({ product: slug, error: errors.join(' ') });
+    return new Response(null, { status: 303, headers: { Location: `/journal/checkout?${q}` } });
+  };
+
+  const parsed = parseCheckout(form);
   if (!parsed.ok) return back(parsed.errors);
   const input = parsed.value;
 
-  const product = await getProduct(env.DB, PRODUCT_SLUG);
-  if (!product) return back(['The journal is not available right now.']);
+  const product = await getProduct(env.DB, slug);
+  if (!product) return back(['This product is not available right now.']);
   if (product.stock !== null && product.stock < input.quantity)
-    return back([product.stock > 0 ? `Only ${product.stock} left in stock.` : 'The journal is sold out.']);
+    return back([product.stock > 0 ? `Only ${product.stock} left in stock.` : 'This product is sold out.']);
 
   // Prices always come from the database, never from the form.
   const subtotal = product.price_kobo * input.quantity;

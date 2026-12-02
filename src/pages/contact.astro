@@ -1,0 +1,63 @@
+---
+import Base from '../layouts/Base.astro';
+import PageBanner from '../components/PageBanner.astro';
+const sent = Astro.url.searchParams.get('sent') === '1';
+const error = Astro.url.searchParams.get('error');
+---
+<Base title="Contact" description="Got a question? A bright idea? Or just want to say hi? Get in touch with Juice It Out.">
+  <PageBanner title="contact us" tagline="Got a question? A bright idea? Or just want to say hi?" color="var(--orange)" art="pocket" />
+
+  <div class="container body">
+    <img class="decor hide-sm edge-l" style=" bottom:-60px; width:152px" src="/images/sun-blue.svg" alt="" aria-hidden="true" />
+    <section class="intro">
+      <h2 class="h2">Connect with us, let’s get your ideas out there.</h2>
+      <div class="body-lg">
+        <p>We’re always excited to hear from fellow builders and thinkers. Whether you’re looking to partner, collaborate, give feedback, or need help with your journal, we’re just one message away.</p>
+        <p>Drop us a line — we promise it won’t get lost in the noise (because clarity is kind of our thing 😉)</p>
+      </div>
+    </section>
+
+    <form id="message" method="post" action="/api/contact" class="form">
+      {sent && <p class="alert ok full" role="status">Thanks! Your message is in. We’ll get back to you soon.</p>}
+      {error && <p class="alert full" role="alert">{error}</p>}
+      <div class="left">
+        <label class="visually-hidden" for="c-name">Full name</label>
+        <input class="input" id="c-name" name="name" placeholder="Full Name" autocomplete="name" required />
+        <label class="visually-hidden" for="c-email">Email address</label>
+        <input class="input" id="c-email" name="email" type="email" placeholder="Email Address" autocomplete="email" required />
+        <label class="visually-hidden" for="c-phone">Phone number or WhatsApp</label>
+        <input class="input" id="c-phone" name="phone" type="tel" placeholder="Phone Number/WhatsApp" autocomplete="tel" />
+      </div>
+      <label class="visually-hidden" for="c-msg">Message</label>
+      <textarea class="input msg" id="c-msg" name="message" placeholder="Type your message here..." required></textarea>
+      <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+      <button class="btn-sm send" type="submit">Send Message</button>
+    </form>
+
+    <ul class="socials">
+      <li><a href="mailto:community@juiceitout.com">Email: community@juiceitout.com</a></li>
+      <li>LinkedIn: juice-it-out</li>
+      <li><a href="https://instagram.com/juiceitout1" target="_blank" rel="noopener">Instagram: @juiceitout1</a></li>
+      <li><a href="https://web.facebook.com/profile.php?id=61572443378802" target="_blank" rel="noopener">Facebook: Juice It Out</a></li>
+    </ul>
+  </div>
+</Base>
+<style>
+  .body { position: relative; display: grid; gap: clamp(28px, 3vw, 36px); padding-top: clamp(40px, 5vw, 48px); }
+  .intro { display: grid; gap: 17px; }
+  .intro .h2 { max-width: 750px; text-transform: capitalize; line-height: 1.38; }
+  .form { display: grid; grid-template-columns: 1fr 1fr; gap: 19px; scroll-margin-top: 24px; }
+  .full { grid-column: 1 / -1; margin: 0; }
+  .left { display: grid; gap: 19px; }
+  .msg { min-height: 256px; height: 100%; }
+  .send { justify-self: start; cursor: pointer; grid-column: 1; }
+  .hp { position: absolute; left: -9999px; }
+  .socials { list-style: none; padding: 0; margin: 24px calc(-1 * clamp(0px, 8vw, 100px)) 0; display: flex; flex-wrap: wrap; gap: 12px 53px; font-size: clamp(16px, 1.6vw, 20px); color: #000; }
+  .socials a { text-decoration: underline; text-underline-offset: 3px; }
+  @media (max-width: 1250px) { .socials { margin-inline: 0; } }
+  @media (max-width: 720px) {
+    .form { grid-template-columns: 1fr; }
+    .msg { min-height: 180px; }
+    .socials { flex-direction: column; }
+  }
+</style>

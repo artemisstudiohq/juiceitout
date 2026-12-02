@@ -4,15 +4,17 @@ import { env } from '../../lib/env';
 import { listPublishedPosts } from '../../lib/db';
 
 const posts = await listPublishedPosts(env.DB, 50);
+const tints = ['var(--sky)', 'var(--cream)', 'var(--citron)', 'var(--blush)', 'var(--lilac)', 'var(--mint)'];
 const fmt = (d: string | null) => d ? new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
 ---
 <Base title="Blog" description="Ideas, prompts and stories from Juice It Out.">
   <section class="container page">
-    <h1>Blog</h1>
+    <p class="eyebrow">Ideas, prompts and stories</p>
+    <h1>The Juice It Out Blog</h1>
     {posts.length === 0 && <p class="muted">No posts yet. Check back soon.</p>}
     <div class="list">
-      {posts.map((p) => (
-        <a class="card item" href={`/blog/${p.slug}`}>
+      {posts.map((p, i) => (
+        <a class="card item" style={`background:${tints[i % tints.length]}`} href={`/blog/${p.slug}`}>
           {p.cover_key && <img src={`/media/${p.cover_key}`} alt="" loading="lazy" />}
           <p class="muted small">{fmt(p.published_at)}</p>
           <h2>{p.title}</h2>
@@ -26,7 +28,10 @@ const fmt = (d: string | null) => d ? new Date(d).toLocaleDateString('en-NG', { 
   .list { display: grid; gap: 20px; grid-template-columns: 1fr; }
   @media (min-width: 760px) { .list { grid-template-columns: repeat(2, 1fr); } }
   .item { text-decoration: none; }
-  .item img { border-radius: 10px; margin-bottom: 12px; aspect-ratio: 16/9; object-fit: cover; width: 100%; }
-  .item h2 { font-size: 1.4rem; }
+  .item { transition: transform .15s ease, box-shadow .15s ease; }
+  .item:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 #000; }
+  .item img { border: 3px solid #000; border-radius: 12px; margin-bottom: 12px; aspect-ratio: 16/9; object-fit: cover; width: 100%; }
+  .item h2 { font-size: 24px; margin: 6px 0 8px; }
+  .list { margin-top: 32px; }
   .small { font-size: .9rem; margin: 0 0 4px; }
 </style>

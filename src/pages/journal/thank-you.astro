@@ -23,9 +23,9 @@ const paid = status === 'paid' || status === 'fulfilled';
     {paid ? (
       <>
         <h1>Thank you! 🎉</h1>
-        <p>Your payment went through and your journal is on its way. Your order reference is <strong>{reference}</strong>.</p>
+        <p>Your payment went through and your order is on its way. Your order reference is <strong>{reference}</strong>.</p>
         <p class="muted">We'll be in touch about delivery.</p>
-        <a class="btn" href="/blog">Read the blog</a>
+        <a class="btn" href="/products">Browse more journals</a>
       </>
     ) : status === 'pending' ? (
       <>
