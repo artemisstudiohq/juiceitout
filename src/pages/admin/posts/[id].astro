@@ -5,7 +5,7 @@ import { fmtDate, fromLocalInput, slugify, str, toLocalInput } from '../../../li
 import { IMAGE_ACCEPT, isUpload, saveImage } from '../../../lib/media';
 
 interface PostRow {
-  id: number; slug: string; title: string; excerpt: string; body_md: string; cover_key: string | null;
+  id: number; slug: string; title: string; excerpt: string; body_md: string; cover_key: string | null; banner_key: string | null;
   author: string; status: string; published_at: string | null; updated_at: string;
 }
 const db = env.DB;
@@ -45,6 +45,9 @@ if (Astro.request.method === 'POST') {
   const coverFile = form.get('cover');
   let cover = post?.cover_key ?? null;
   if (form.get('remove_cover') === 'on') cover = null;
+  const bannerFile = form.get('banner');
+  let banner = post?.banner_key ?? null;
+  if (form.get('remove_banner') === 'on') banner = null;
 
   if (!v.title) error = 'Please give the post a title.';
   else if (!v.slug) error = 'Please add a web address for the post (letters and numbers).';
@@ -53,6 +56,11 @@ if (Astro.request.method === 'POST') {
     const key = await saveImage(coverFile, 'blog');
     if (!key) error = 'Cover images must be JPG, PNG, WebP or GIF and under 5 MB.';
     else cover = key;
+  }
+  if (!error && isUpload(bannerFile)) {
+    const key = await saveImage(bannerFile, 'blog');
+    if (!key) error = 'Banner images must be JPG, PNG, WebP or GIF and under 5 MB.';
+    else banner = key;
   }
   if (!error) {
     const clash = await db.prepare('SELECT id FROM posts WHERE slug = ? AND id <> ?').bind(v.slug, post?.id ?? 0).first();
@@ -64,17 +72,17 @@ if (Astro.request.method === 'POST') {
     if (v.mode === 'schedule') publishedAt = fromLocalInput(v.when);
     else if (v.mode === 'publish') publishedAt = post?.status === 'published' && publishedAt && publishedAt <= nowIso() ? publishedAt : nowIso();
     else publishedAt = null;
-    const vals = [v.slug, v.title, v.excerpt, v.body_md, cover, v.author, status, publishedAt];
+    const vals = [v.slug, v.title, v.excerpt, v.body_md, cover, banner, v.author, status, publishedAt];
     let savedId = post?.id;
     if (post) {
       await db.prepare(
-        `UPDATE posts SET slug=?, title=?, excerpt=?, body_md=?, cover_key=?, author=?, status=?, published_at=?,
+        `UPDATE posts SET slug=?, title=?, excerpt=?, body_md=?, cover_key=?, banner_key=?, author=?, status=?, published_at=?,
            updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?`,
       ).bind(...vals, post.id).run();
     } else {
       const row = await db.prepare(
-        `INSERT INTO posts (slug, title, excerpt, body_md, cover_key, author, status, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+        `INSERT INTO posts (slug, title, excerpt, body_md, cover_key, banner_key, author, status, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
       ).bind(...vals).first<{ id: number }>();
       savedId = row!.id;
     }
@@ -82,6 +90,7 @@ if (Astro.request.method === 'POST') {
     return Astro.redirect(`/admin/posts/${savedId}?ok=${ok}`, 303);
   }
   if (cover !== (post?.cover_key ?? null) && post) post = { ...post, cover_key: cover };
+  if (banner !== (post?.banner_key ?? null) && post) post = { ...post, banner_key: banner };
 }
 const live = post?.status === 'published' && post.published_at && post.published_at <= nowIso();
 ---
@@ -140,17 +149,34 @@ const live = post?.status === 'published' && post.published_at && post.published
       </section>
 
       <section class="panel">
-        <h2>Cover image</h2>
+        <h2>Thumbnail</h2>
+        <p class="hint">Shown on the blog cards (Blog page and home page).</p>
         {post?.cover_key && (
           <>
-            <img class="cover" src={`/media/${post.cover_key}`} alt="Current cover" />
-            <label class="check small"><input type="checkbox" name="remove_cover" /> Remove this cover</label>
+            <img class="cover" src={`/media/${post.cover_key}`} alt="Current thumbnail" />
+            <label class="check small"><input type="checkbox" name="remove_cover" /> Remove this thumbnail</label>
           </>
         )}
         <div class="field" style="margin-top:10px">
           <label for="cover">{post?.cover_key ? 'Replace with' : 'Upload'}</label>
           <input id="cover" name="cover" type="file" accept={IMAGE_ACCEPT} />
-          <p class="hint">JPG, PNG or WebP, up to 5 MB. Wide images (about 1600 × 900) look best.</p>
+          <p class="hint">JPG, PNG or WebP, up to 5 MB. About 1200 × 675 looks best.</p>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Header banner</h2>
+        <p class="hint">The wide image at the top of the post when someone opens it. Leave empty to use the thumbnail.</p>
+        {post?.banner_key && (
+          <>
+            <img class="cover" src={`/media/${post.banner_key}`} alt="Current header banner" />
+            <label class="check small"><input type="checkbox" name="remove_banner" /> Remove this banner</label>
+          </>
+        )}
+        <div class="field" style="margin-top:10px">
+          <label for="banner">{post?.banner_key ? 'Replace with' : 'Upload'}</label>
+          <input id="banner" name="banner" type="file" accept={IMAGE_ACCEPT} />
+          <p class="hint">JPG, PNG or WebP, up to 5 MB. Wide images (about 2000 × 800) look best.</p>
         </div>
       </section>
 

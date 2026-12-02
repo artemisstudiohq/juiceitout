@@ -3,24 +3,23 @@
 import Base from '../../../../layouts/Base.astro';
 import { env } from '../../../../lib/env';
 import type { Post } from '../../../../lib/db';
+import PostBanner from '../../../../components/PostBanner.astro';
 import { renderMarkdown } from '../../../../lib/markdown';
 
 const post = await env.DB.prepare('SELECT * FROM posts WHERE id = ?').bind(Number(Astro.params.id)).first<Post>();
 if (!post) return Astro.redirect('/admin/posts?err=not-found', 303);
 const html = renderMarkdown(post.body_md);
 const date = new Date(post.published_at ?? Date.now()).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' });
-const cover = post.cover_key ? `/media/${post.cover_key}` : undefined;
 ---
 <Base title={`Preview: ${post.title}`}>
   <p class="preview-note">Preview. Only admins can see this page. <a href={`/admin/posts/${post.id}`}>Back to editing</a></p>
+  <PostBanner post={post} />
   <article class="container narrow page">
     <p class="muted">{date} · {post.author}</p>
     <h1>{post.title}</h1>
-    {cover && <img class="cover" src={cover} alt="" />}
     <div class="prose" set:html={html} />
   </article>
 </Base>
 <style>
   .preview-note { background: var(--lime); border-bottom: 2px solid #000; text-align: center; padding: 8px 16px; font-weight: 600; color: #000; }
-  .cover { border-radius: 16px; margin: 24px 0; width: 100%; }
 </style>

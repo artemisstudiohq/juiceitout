@@ -1,16 +1,20 @@
 ---
 /** One blog post card: used on the Blog page and the home page "Latest from the blog". */
 interface Props {
-  post: { slug: string; title: string; excerpt: string; cover_key: string | null; published_at: string | null };
+  post: { slug: string; title: string; excerpt: string; cover_key: string | null; banner_key?: string | null; published_at: string | null };
   tint: string;
 }
 const { post, tint } = Astro.props;
+// Thumbnail first; if only a header banner was uploaded, use that so every card still has a picture.
+const thumb = post.cover_key || post.banner_key;
 const date = post.published_at
   ? new Date(post.published_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' })
   : '';
 ---
 <a class="card blog-card" style={`background:${tint}`} href={`/blog/${post.slug}`}>
-  {post.cover_key && <img src={`/media/${post.cover_key}`} alt="" loading="lazy" />}
+  {thumb
+    ? <img class="thumb" src={`/media/${thumb}`} alt="" loading="lazy" />
+    : <div class="thumb placeholder" aria-hidden="true"><img src="/images/logo.svg" alt="" width="80" height="69" /></div>}
   <p class="muted small">{date}</p>
   <h2>{post.title}</h2>
   <p class="muted">{post.excerpt}</p>
@@ -18,7 +22,9 @@ const date = post.published_at
 <style>
   .blog-card { display: block; text-decoration: none; transition: transform .15s ease, box-shadow .15s ease; }
   .blog-card:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 #000; }
-  .blog-card img { border: 3px solid #000; border-radius: 12px; margin-bottom: 12px; aspect-ratio: 16/9; object-fit: cover; width: 100%; }
+  .blog-card .thumb { display: block; border: 3px solid #000; border-radius: 12px; margin-bottom: 12px; aspect-ratio: 16/9; object-fit: cover; width: 100%; background: #fff; }
+  .blog-card .placeholder { display: grid; place-items: center; background: rgba(255, 255, 255, .55); }
+  .blog-card .placeholder img { width: clamp(56px, 22%, 96px); height: auto; }
   .blog-card h2 { font-size: 24px; margin: 6px 0 8px; }
   .small { font-size: .9rem; margin: 0 0 4px; }
 </style>
