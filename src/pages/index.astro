@@ -4,7 +4,7 @@ import Header from '../components/Header.astro';
 import Carousel from '../components/Carousel.astro';
 import BlogCard from '../components/BlogCard.astro';
 import { env } from '../lib/env';
-import { listPublishedPosts } from '../lib/db';
+import { listPublishedPosts, listVisibleTestimonials } from '../lib/db';
 
 // Latest three published posts; new posts push older ones off automatically.
 const latestPosts = await listPublishedPosts(env.DB, 3).catch(() => []);
@@ -41,11 +41,9 @@ const inside = [
   ],
 ];
 
-// Placeholder testimonials from the design; replace with real customer quotes.
-const testimonials = [
-  { bg: 'var(--sand)', name: 'PrinceDynamic', role: 'Brand Designer & Art Director', quote: '“The Juice It Out Journal has completely transformed the way I brainstorm and organize my ideas. Its unique structure helps me turn abstract thoughts into clear, actionable designs. I’ve never been this confident, and people around me have noticed the difference too. It’s like having a personal coach on every project!”' },
-  { bg: 'var(--salmon)', name: 'PrinceDynamic', role: 'Brand Designer & Art Director', quote: '“The Juice It Out Journal has completely transformed the way I brainstorm and organize my ideas. Its unique structure helps me turn abstract thoughts into clear, actionable designs. I’ve never been this confident, and people around me have noticed the difference too. It’s like having a personal coach on every project!”' },
-];
+// Testimonials are managed in the dashboard (Admin → Testimonials), shown in the order set there.
+const quoteTints = ['var(--sand)', 'var(--salmon)', 'var(--sky)', 'var(--citron)', 'var(--blush)', 'var(--mint)'];
+const testimonials = await listVisibleTestimonials(env.DB).catch(() => []);
 
 // The design repeats one placeholder question; these answers use copy from the design.
 const faqs = [
@@ -210,7 +208,7 @@ const faqs = [
   </section>
 
   <!-- Testimonials -->
-  <section class="section testimonials">
+  {testimonials.length > 0 && <section class="section testimonials">
     <div class="container section-head" style="max-width:var(--max)">
       <div style="max-width:814px" class="section-head">
         <p class="eyebrow">The Future Is Written by Those Who Dare to Dream</p>
@@ -219,17 +217,17 @@ const faqs = [
       </div>
     </div>
     <Carousel label="What people say" controls="dots" autoplay={6000}>
-      {testimonials.map((t) => (
-        <figure class="quote outlined" style={`background:${t.bg}`}>
-          <img src="/images/testimonial.webp" alt="" width="500" height="607" loading="lazy" />
+      {testimonials.map((t, i) => (
+        <figure class="quote outlined" style={`background:${quoteTints[i % quoteTints.length]}`}>
+          {t.photo_url && <img src={t.photo_url} alt="" width="500" height="607" loading="lazy" />}
           <div>
-            <figcaption><strong>{t.name}</strong><span>{t.role}</span></figcaption>
-            <blockquote>{t.quote}</blockquote>
+            <figcaption><strong>{t.name}</strong>{t.role && <span>{t.role}</span>}</figcaption>
+            <blockquote>“{t.quote}”</blockquote>
           </div>
         </figure>
       ))}
     </Carousel>
-  </section>
+  </section>}
 
   <!-- FAQ -->
   <section class="section faq-sec">

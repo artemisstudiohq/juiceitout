@@ -1,0 +1,160 @@
+---
+import Admin from '../../layouts/Admin.astro';
+import { env } from '../../lib/env';
+import { str } from '../../lib/admin';
+import type { Testimonial } from '../../lib/db';
+import { IMAGE_ACCEPT, isUpload, saveImage } from '../../lib/media';
+
+const db = env.DB;
+const base = '/admin/testimonials';
+/** Quotes are stored without surrounding quote marks; the site adds them. */
+const cleanQuote = (q: string) => q.replace(/^[\s"“”'‘’]+|[\s"“”'‘’]+$/g, '');
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = str(form, 'action', 10);
+  const id = Number.parseInt(str(form, 'id', 12), 10) || 0;
+
+  if (action === 'toggle' && id) {
+    await db.prepare('UPDATE testimonials SET visible = 1 - visible WHERE id = ?').bind(id).run();
+    return Astro.redirect(`${base}?ok=saved`, 303);
+  }
+  if (action === 'delete' && id) {
+    await db.prepare('DELETE FROM testimonials WHERE id = ?').bind(id).run();
+    return Astro.redirect(`${base}?ok=deleted`, 303);
+  }
+  if ((action === 'up' || action === 'down') && id) {
+    // Renumber everything in its current order, then swap this one with its neighbour.
+    const ids = (await db.prepare('SELECT id FROM testimonials ORDER BY sort_order, id').all<{ id: number }>()).results.map((r) => r.id);
+    const i = ids.indexOf(id);
+    const j = action === 'up' ? i - 1 : i + 1;
+    if (i >= 0 && j >= 0 && j < ids.length) {
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+      await db.batch(ids.map((x, n) => db.prepare('UPDATE testimonials SET sort_order = ? WHERE id = ?').bind(n + 1, x)));
+    }
+    return Astro.redirect(`${base}?ok=saved`, 303);
+  }
+  if (action === 'save') {
+    const name = str(form, 'name', 80);
+    const role = str(form, 'role', 100);
+    const quote = cleanQuote(str(form, 'quote', 700));
+    const back = id ? `${base}?edit=${id}&` : `${base}?`;
+    if (!name || !quote) return Astro.redirect(`${back}err=missing-quote#form`, 303);
+
+    const current = id ? await db.prepare('SELECT photo_url FROM testimonials WHERE id = ?').bind(id).first<{ photo_url: string | null }>() : null;
+    let photo = current?.photo_url ?? null;
+    if (form.get('remove_photo') === '1') photo = null;
+    const file = form.get('photo');
+    if (isUpload(file)) {
+      const key = await saveImage(file, 'testimonials');
+      if (!key) return Astro.redirect(`${back}err=bad-photo#form`, 303);
+      photo = `/media/${key}`;
+    }
+
+    if (id) {
+      await db.prepare('UPDATE testimonials SET name = ?, role = ?, quote = ?, photo_url = ? WHERE id = ?').bind(name, role, quote, photo, id).run();
+    } else {
+      await db.prepare(
+        'INSERT INTO testimonials (name, role, quote, photo_url, sort_order) VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(sort_order), 0) + 1 FROM testimonials))',
+      ).bind(name, role, quote, photo).run();
+    }
+    return Astro.redirect(`${base}?ok=${id ? 'saved' : 'created'}`, 303);
+  }
+  return Astro.redirect(base, 303);
+}
+
+const rows = (await db.prepare('SELECT * FROM testimonials ORDER BY sort_order, id').all<Testimonial>()).results;
+const editId = Number.parseInt(Astro.url.searchParams.get('edit') ?? '', 10);
+const editing = rows.find((r) => r.id === editId) ?? null;
+const shown = rows.filter((r) => r.visible).length;
+---
+<Admin title="Testimonials" active="testimonials">
+  <p class="intro">These are the customer quotes in the “The Secret Weapon of Idea Builders” section of the home page. Visible ones show in the order below, top first. {shown === 0 && <strong>None are visible, so that section is hidden on the site.</strong>}</p>
+
+  <div class="grid cols-2">
+    <section class="panel" id="form">
+      <h2>{editing ? 'Edit testimonial' : 'New testimonial'}</h2>
+      <form method="post" enctype="multipart/form-data">
+        <input type="hidden" name="action" value="save" />
+        {editing && <input type="hidden" name="id" value={editing.id} />}
+        <div class="row">
+          <div class="field">
+            <label for="name">Name</label>
+            <input id="name" name="name" required maxlength="80" value={editing?.name ?? ''} placeholder="e.g. Ada Obi" />
+          </div>
+          <div class="field">
+            <label for="role">What they do (optional)</label>
+            <input id="role" name="role" maxlength="100" value={editing?.role ?? ''} placeholder="e.g. Founder, Ada’s Bakes" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="quote">What they said</label>
+          <textarea id="quote" name="quote" required maxlength="700" rows="6" placeholder="No need to add quote marks: the site adds them.">{editing?.quote ?? ''}</textarea>
+        </div>
+        <div class="field">
+          <label for="photo">Photo (optional)</label>
+          {editing?.photo_url && (
+            <div class="current">
+              <img src={editing.photo_url} alt="" width="64" height="77" />
+              <label class="check"><input type="checkbox" name="remove_photo" value="1" /> Remove this photo</label>
+            </div>
+          )}
+          <input id="photo" name="photo" type="file" accept={IMAGE_ACCEPT} />
+          <p class="hint">A portrait (taller than wide) works best, about 500×600. JPG, PNG or WebP, under 5 MB.</p>
+        </div>
+        <div class="actions">
+          <button class="abtn" type="submit">{editing ? 'Save changes' : 'Add testimonial'}</button>
+          {editing && <a class="abtn light" href={base}>Cancel</a>}
+        </div>
+      </form>
+    </section>
+
+    <section class="panel">
+      <h2>All testimonials</h2>
+      {rows.length === 0 ? <p class="empty">No testimonials yet. Add your first one.</p> : (
+        <ul class="tlist">
+          {rows.map((r, i) => (
+            <li>
+              <div class="who">
+                {r.photo_url ? <img src={r.photo_url} alt="" width="48" height="58" /> : <span class="nophoto" aria-hidden="true">{r.name.slice(0, 1)}</span>}
+                <div>
+                  <span class={`pill ${r.visible ? 'lime' : 'grey'}`}>{r.visible ? 'On the site' : 'Hidden'}</span>
+                  <p class="name">{r.name}{r.role && <span class="small muted"> · {r.role}</span>}</p>
+                  <p class="small muted q">“{r.quote}”</p>
+                </div>
+              </div>
+              <div class="actions">
+                <a class="abtn light sm" href={`${base}?edit=${r.id}#form`}>Edit</a>
+                <form method="post"><input type="hidden" name="action" value="toggle" /><input type="hidden" name="id" value={r.id} /><button class="abtn light sm" type="submit">{r.visible ? 'Hide' : 'Show'}</button></form>
+                <form method="post"><input type="hidden" name="action" value="up" /><input type="hidden" name="id" value={r.id} /><button class="abtn light sm" type="submit" disabled={i === 0} aria-label="Move up">↑</button></form>
+                <form method="post"><input type="hidden" name="action" value="down" /><input type="hidden" name="id" value={r.id} /><button class="abtn light sm" type="submit" disabled={i === rows.length - 1} aria-label="Move down">↓</button></form>
+                <form method="post" data-confirm="Delete this testimonial?"><input type="hidden" name="action" value="delete" /><input type="hidden" name="id" value={r.id} /><button class="abtn danger sm" type="submit">Delete</button></form>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  </div>
+</Admin>
+<style>
+  .intro { margin-bottom: 16px; max-width: 70ch; }
+  textarea { width: 100%; }
+  .current { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .current img, .who img { border: 2px solid #000; border-radius: 8px; object-fit: cover; }
+  .check { display: inline-flex; gap: 6px; align-items: center; font-weight: 500; }
+  .tlist { list-style: none; margin: 0; padding: 0; display: grid; }
+  .tlist li { display: grid; gap: 10px; padding: 14px 0; border-bottom: 1px solid #e6e3da; }
+  .tlist li:last-child { border-bottom: 0; }
+  .who { display: flex; gap: 12px; align-items: flex-start; }
+  .nophoto { width: 48px; height: 58px; flex: none; border: 2px solid #000; border-radius: 8px; display: grid; place-items: center; font-weight: 700; background: var(--cream); }
+  .name { font-weight: 600; color: #000; margin: 6px 0 2px; }
+  .q { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .actions form { margin: 0; }
+</style>
+<script>
+  document.querySelectorAll<HTMLFormElement>('form[data-confirm]').forEach((f) =>
+    f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm!)) e.preventDefault(); }),
+  );
+</script>

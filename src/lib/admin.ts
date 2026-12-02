@@ -31,10 +31,10 @@ export const ORDER_STATUS: Record<string, { label: string; tone: string; hint: s
   pending: { label: 'Awaiting payment', tone: 'grey', hint: 'Checkout started, payment not confirmed yet.' },
   paid: { label: 'Paid · to ship', tone: 'lime', hint: 'Paid. Pack it and mark it as shipped.' },
   fulfilled: { label: 'Shipped', tone: 'green', hint: 'Sent to the customer.' },
-  failed: { label: 'Payment failed', tone: 'red', hint: 'Paystack declined the payment.' },
+  failed: { label: 'Payment failed', tone: 'red', hint: 'The payment was declined.' },
   abandoned: { label: 'Abandoned', tone: 'grey', hint: 'The customer left checkout without paying.' },
   cancelled: { label: 'Cancelled', tone: 'grey', hint: 'Cancelled from the dashboard.' },
-  refunded: { label: 'Refunded', tone: 'orange', hint: 'Money returned through Paystack.' },
+  refunded: { label: 'Refunded', tone: 'orange', hint: 'Money returned to the customer.' },
 };
 
 /** Which manual status changes the dashboard allows from each status. */
@@ -65,6 +65,8 @@ const FLASH: Record<string, string> = {
   'slug-taken': 'Another post already uses that web address. Change the address and save again.',
   'missing-title': 'Please give the post a title.',
   'missing-message': 'Please write the banner message.',
+  'missing-quote': 'Please add the person’s name and what they said.',
+  'bad-photo': 'Photos must be JPG, PNG, WebP or GIF and under 5 MB.',
   'bad-link': 'Links must start with https:// or /.',
   'bad-image': 'Cover images must be JPG, PNG, WebP or GIF and under 5 MB.',
   'bad-dates': 'The end time must be after the start time.',

@@ -92,3 +92,11 @@ export async function subscribe(db: D1Database, email: string, name: string, sou
     .first<{ id: number }>();
   return row != null;
 }
+
+export interface Testimonial {
+  id: number; name: string; role: string; quote: string; photo_url: string | null; sort_order: number; visible: number; created_at: string;
+}
+
+/** Testimonials for the home page, in the order set in the dashboard. */
+export const listVisibleTestimonials = async (db: D1Database) =>
+  (await db.prepare('SELECT * FROM testimonials WHERE visible = 1 ORDER BY sort_order, id').all<Testimonial>()).results;
