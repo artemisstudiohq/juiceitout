@@ -6,6 +6,8 @@ export interface Env {
   SITE_URL: string;
   PAYSTACK_PUBLIC_KEY: string;
   PAYSTACK_SECRET_KEY: string;
+  /** Shared key that Zapier sends with each Selar sale. */
+  SELAR_WEBHOOK_KEY?: string;
   CURRENCY: string;
   /** Secret needed once, on /admin/setup, to create the first owner account. */
   ADMIN_SETUP_KEY?: string;

@@ -8,6 +8,8 @@ import { MAX_QTY } from '../../lib/orders';
 const slug = Astro.url.searchParams.get('product') || 'ideas-journal';
 const product = await getProduct(env.DB, slug);
 if (!product) return Astro.rewrite('/404');
+// Payments run on Selar when the product has a Selar page.
+if (product.selar_url && /^https:\/\//.test(product.selar_url)) return Astro.redirect(product.selar_url, 302);
 const art = product.image_key || '/images/jio-book.webp';
 const error = Astro.url.searchParams.get('error');
 const maxQty = product.stock !== null ? Math.min(MAX_QTY, product.stock) : MAX_QTY;
