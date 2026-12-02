@@ -44,7 +44,12 @@ export function parseCheckout(form: FormData): { ok: true; value: CheckoutInput 
  * pending order moves, and only if amount and currency match what we charged.
  * Returns the order's resulting status.
  */
-export async function applyTransaction(db: D1Database, txn: PaystackTransaction): Promise<string | null> {
+export async function applyTransaction(
+  db: D1Database,
+  txn: PaystackTransaction,
+  /** Runs once, for the request that marked the order paid (e.g. to send the confirmation email). */
+  onPaid?: (orderId: number) => Promise<unknown>,
+): Promise<string | null> {
   const order = await db
     .prepare('SELECT id, status, total_kobo, currency FROM orders WHERE reference = ?')
     .bind(txn.reference)
@@ -76,6 +81,7 @@ export async function applyTransaction(db: D1Database, txn: PaystackTransaction)
       )
       .bind(order.id)
       .run();
+    if (onPaid) await onPaid(order.id).catch((e) => console.error('onPaid failed', e));
     return 'paid';
   }
 

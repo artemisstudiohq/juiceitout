@@ -1,0 +1,347 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { env } from '../../../lib/env';
+import { fmtDate, fromLocalInput, str, toLocalInput } from '../../../lib/admin';
+import { AUDIENCES, audienceCount, buildEmail, emailConfig, inBackground, sendCampaignBatch, startCampaign, type CampaignRow } from '../../../lib/email/mailer';
+import { isConfigured, sendEmail } from '../../../lib/email/send';
+import { parseCampaignForm } from '../../../lib/email/form';
+import { BANDS, IMAGES, THEMES, type EmailContent } from '../../../lib/email/template';
+import { IMAGE_ACCEPT } from '../../../lib/media';
+
+const db = env.DB;
+const id = Number.parseInt(Astro.params.id ?? '', 10);
+const load = () => db.prepare('SELECT * FROM campaigns WHERE id = ?').bind(id).first<CampaignRow>();
+let c = Number.isInteger(id) ? await load() : null;
+if (!c) return Astro.redirect('/admin/campaigns?err=not-found', 303);
+const here = `/admin/campaigns/${id}`;
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+const editable = c.status === 'draft' || c.status === 'scheduled';
+const me = Astro.locals.admin!;
+
+const progress = async () => {
+  const r = await db.prepare(
+    `SELECT SUM(status = 'sent') AS sent, SUM(status IN ('queued','sending')) AS waiting, SUM(status = 'skipped') AS skipped, COUNT(*) AS total
+     FROM campaign_sends WHERE campaign_id = ?`,
+  ).bind(id).first<{ sent: number | null; waiting: number | null; skipped: number | null; total: number }>();
+  const now = await load();
+  return { status: now?.status, sent: r?.sent ?? 0, waiting: r?.waiting ?? 0, skipped: r?.skipped ?? 0, total: r?.total ?? 0, error: now?.error ?? null };
+};
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = str(form, 'action', 20);
+
+  if (action === 'tick') {
+    // Called by this page every few seconds while sending, so sending carries on even between cron runs.
+    if (c.status === 'sending') await sendCampaignBatch(db, id);
+    return Response.json(await progress());
+  }
+  if (action === 'duplicate') {
+    const row = await db.prepare(
+      `INSERT INTO campaigns (subject, preheader, content_json, audience, status, updated_at)
+       VALUES (?, ?, ?, ?, 'draft', ${NOW}) RETURNING id`,
+    ).bind(c.subject ? `${c.subject} (copy)` : '', c.preheader, c.content_json, c.audience).first<{ id: number }>();
+    return Astro.redirect(`/admin/campaigns/${row!.id}?ok=created`, 303);
+  }
+  if (action === 'resume' && c.status === 'failed') {
+    await startCampaign(db, id);
+    inBackground(Astro.locals, sendCampaignBatch(db, id));
+    return Astro.redirect(`${here}?ok=campaign-resumed`, 303);
+  }
+  if (action === 'delete' && editable) {
+    await db.prepare('DELETE FROM campaigns WHERE id = ?').bind(id).run();
+    return Astro.redirect('/admin/campaigns?ok=deleted', 303);
+  }
+  if (action === 'unschedule' && c.status === 'scheduled') {
+    await db.prepare(`UPDATE campaigns SET status = 'draft', scheduled_at = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id).run();
+    return Astro.redirect(`${here}?ok=campaign-unscheduled`, 303);
+  }
+  if (!editable) return Astro.redirect(`${here}?err=locked`, 303);
+
+  // Everything below saves the form first.
+  const f = parseCampaignForm(form);
+  await db.prepare(
+    `UPDATE campaigns SET subject = ?, preheader = ?, audience = ?, content_json = ?, updated_at = ${NOW} WHERE id = ?`,
+  ).bind(f.subject, f.preheader, f.audience, JSON.stringify(f.content), id).run();
+
+  if (action === 'save') return Astro.redirect(`${here}?ok=saved`, 303);
+  const needsSubject = () => (!f.subject ? Astro.redirect(`${here}?err=missing-subject`, 303) : null);
+
+  if (action === 'test') {
+    const bad = needsSubject(); if (bad) return bad;
+    if (!isConfigured(emailConfig())) return Astro.redirect(`${here}?err=email-off`, 303);
+    const to = str(form, 'test_to', 200).toLowerCase() || me.email;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return Astro.redirect(`${here}?err=email-failed`, 303);
+    try {
+      await sendEmail(emailConfig(), buildEmail(to, `[Test] ${f.subject}`, f.preheader, f.content, { name: me.name, reason: 'This is a test of a Juice It Out campaign.' }));
+      return Astro.redirect(`${here}?ok=test-sent`, 303);
+    } catch (e) {
+      console.error('test email failed', e);
+      return Astro.redirect(`${here}?err=email-failed`, 303);
+    }
+  }
+  if (action === 'send' || action === 'schedule') {
+    const bad = needsSubject(); if (bad) return bad;
+    if (!isConfigured(emailConfig())) return Astro.redirect(`${here}?err=email-off`, 303);
+    if ((await audienceCount(db, f.audience)) === 0) return Astro.redirect(`${here}?err=no-audience`, 303);
+    if (action === 'schedule') {
+      const when = fromLocalInput(form.get('when'));
+      if (!when || when <= new Date().toISOString()) return Astro.redirect(`${here}?err=bad-schedule`, 303);
+      await db.prepare(`UPDATE campaigns SET status = 'scheduled', scheduled_at = ?, updated_at = ${NOW} WHERE id = ?`).bind(when, id).run();
+      return Astro.redirect(`${here}?ok=campaign-scheduled`, 303);
+    } else {
+      await startCampaign(db, id);
+      inBackground(Astro.locals, sendCampaignBatch(db, id));
+      return Astro.redirect(`${here}?ok=campaign-started`, 303);
+    }
+  }
+  c = await load();
+}
+
+const content = JSON.parse(c!.content_json || '{}') as EmailContent;
+const band = content.band;
+const counts = Object.fromEntries(await Promise.all(Object.keys(AUDIENCES).map(async (k) => [k, await audienceCount(db, k)])));
+const ready = isConfigured(emailConfig());
+const prog = editable ? null : await progress();
+const imageOptions = [['none', 'No picture'], ...Object.entries(IMAGES).map(([k, v]) => [k, v.label]), ['upload', 'Upload my own…']];
+const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled for ${fmtDate(c!.scheduled_at)}`, sending: 'Sending…', sent: `Sent ${fmtDate(c!.sent_at)}`, failed: 'Paused because of an error' };
+---
+<Admin title={c!.subject || 'New email'} active="campaigns">
+  <div slot="actions" class="actions">
+    <a class="abtn light" href="/admin/campaigns">← All campaigns</a>
+    <form method="post"><input type="hidden" name="action" value="duplicate" /><button class="abtn light" type="submit">Duplicate</button></form>
+  </div>
+  {!ready && editable && <p class="flash warn">You can write and preview now. Sending switches on when the email service is connected at launch.</p>}
+
+  {!editable && prog && (
+    <section class="panel status-panel" data-progress data-status={c!.status}>
+      <div class="status-head">
+        <span class={`pill ${c!.status === 'sent' ? 'green' : c!.status === 'failed' ? 'red' : 'lime'}`} data-status-label>{STATUS[c!.status] ?? c!.status}</span>
+        <span class="small muted">To: {AUDIENCES[c!.audience]?.label}</span>
+      </div>
+      <div class="bar" aria-hidden="true"><span data-bar style={`width:${prog.total ? Math.round((prog.sent / prog.total) * 100) : 0}%`}></span></div>
+      <p><b data-sent>{prog.sent}</b> sent of <b data-total>{prog.total}</b>{prog.skipped ? <span class="small muted"> · {prog.skipped} skipped (unsubscribed meanwhile)</span> : null}</p>
+      {c!.status === 'sending' && <p class="small muted">You can close this page. Sending carries on by itself, about 500 emails a minute.</p>}
+      {c!.status === 'failed' && (
+        <>
+          <p class="small">The email service said: <code>{c!.error}</code></p>
+          <form method="post"><input type="hidden" name="action" value="resume" /><button class="abtn" type="submit">Resume sending</button></form>
+        </>
+      )}
+    </section>
+  )}
+
+  <div class="editor-grid">
+    {editable ? (
+      <form method="post" class="editor" id="campaign" data-editor>
+        <section class="panel">
+          <h2>Who and what</h2>
+          <div class="field">
+            <label for="subject">Subject line</label>
+            <input id="subject" name="subject" maxlength="150" value={c!.subject} placeholder="e.g. Pre-order is now live 🥳" />
+          </div>
+          <div class="field">
+            <label for="preheader">Preview text</label>
+            <input id="preheader" name="preheader" maxlength="200" value={c!.preheader} placeholder="The short line inboxes show after the subject" />
+          </div>
+          <div class="field">
+            <label for="audience">Send to</label>
+            <select id="audience" name="audience">
+              {Object.entries(AUDIENCES).map(([k, a]) => <option value={k} selected={c!.audience === k}>{a.label} ({counts[k]})</option>)}
+            </select>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Header</h2>
+          <fieldset class="field swatches">
+            <legend>Colour</legend>
+            {Object.entries(THEMES).map(([k, t]) => (
+              <label class="swatch" style={`--c:${t.bg}`} title={t.label}>
+                <input type="radio" name="theme" value={k} checked={content.theme === k} />
+                <span>{t.label}</span>
+              </label>
+            ))}
+          </fieldset>
+          <div class="field"><label for="headline">Big headline</label><input id="headline" name="headline" maxlength="120" value={content.headline} /></div>
+          <div class="field"><label for="subheadline">Small line under it (optional)</label><textarea id="subheadline" name="subheadline" rows="2" maxlength="200">{content.subheadline}</textarea></div>
+          <div class="field">
+            <label for="image">Picture</label>
+            <select id="image" name="image" data-image-select="image_url">
+              {imageOptions.map(([k, label]) => <option value={k} selected={content.image === k}>{label}</option>)}
+            </select>
+            <input type="hidden" name="image_url" value={content.imageUrl ?? ''} />
+            <input type="file" accept={IMAGE_ACCEPT} data-upload-for="image_url" hidden />
+            <span class="small muted" data-upload-status="image_url">{content.image === 'upload' && content.imageUrl ? 'Your picture is uploaded.' : ''}</span>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Message</h2>
+          <div class="field"><label for="greeting">Greeting</label><input id="greeting" name="greeting" maxlength="120" value={content.greeting} /><p class="hint">{'{name}'} becomes each person’s first name (or “Juicer” if we don’t know it).</p></div>
+          <div class="field"><label for="body">Main text</label><textarea id="body" name="body" rows="8">{content.body}</textarea><p class="hint">Leave an empty line between paragraphs. **bold**, _italic_ and [link text](https://…) work.</p></div>
+        </section>
+
+        <section class="panel">
+          <label class="check"><input type="checkbox" name="band_on" checked={!!band} data-band-toggle /> <h2 style="margin:0">Coloured section with points</h2></label>
+          <div data-band class="band-fields">
+            <fieldset class="field swatches">
+              <legend>Colour</legend>
+              {Object.entries(BANDS).map(([k, b]) => (
+                <label class="swatch" style={`--c:${b.bg}`} title={b.label}>
+                  <input type="radio" name="band_color" value={k} checked={(band?.color ?? 'tomato') === k} />
+                  <span>{b.label}</span>
+                </label>
+              ))}
+            </fieldset>
+            <div class="field"><label for="band_heading">Heading</label><input id="band_heading" name="band_heading" maxlength="200" value={band?.heading ?? ''} placeholder="e.g. Here’s what’s up" /></div>
+            <div class="field"><label for="band_points">Points (one per line, up to 6)</label><textarea id="band_points" name="band_points" rows="5">{band?.points.join('\n') ?? ''}</textarea></div>
+            <div class="field">
+              <label for="band_image">Picture under the points</label>
+              <select id="band_image" name="band_image" data-image-select="band_image_url">
+                {imageOptions.map(([k, label]) => <option value={k} selected={(band?.image ?? 'box') === k}>{label}</option>)}
+              </select>
+              <input type="hidden" name="band_image_url" value={band?.imageUrl ?? ''} />
+              <input type="file" accept={IMAGE_ACCEPT} data-upload-for="band_image_url" hidden />
+              <span class="small muted" data-upload-status="band_image_url"></span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Ending</h2>
+          <div class="field"><label for="closing">Closing line</label><textarea id="closing" name="closing" rows="2" maxlength="400">{content.closing}</textarea></div>
+          <div class="row">
+            <div class="field"><label for="button_text">Button text</label><input id="button_text" name="button_text" maxlength="40" value={content.button?.text ?? ''} placeholder="Leave empty for no button" /></div>
+            <div class="field"><label for="button_url">Button link</label><input id="button_url" name="button_url" value={content.button?.url ?? '/'} placeholder="/products/ideas-journal" /></div>
+          </div>
+          <div class="field"><label for="signoff">Sign-off (last line shows in bold)</label><textarea id="signoff" name="signoff" rows="2" maxlength="300">{content.signoff}</textarea></div>
+        </section>
+
+        <section class="panel send-panel">
+          <h2>Save and send</h2>
+          <div class="actions"><button class="abtn light" type="submit" name="action" value="save">Save draft</button></div>
+          <div class="send-row">
+            <div class="field"><label for="test_to">Send a test to</label><input id="test_to" name="test_to" type="email" value={me.email} /></div>
+            <button class="abtn light" type="submit" name="action" value="test">Send test</button>
+          </div>
+          <div class="send-row">
+            <div class="field"><label for="when">Or schedule it (Lagos time)</label><input id="when" name="when" type="datetime-local" value={toLocalInput(c!.scheduled_at)} /></div>
+            <button class="abtn light" type="submit" name="action" value="schedule">Schedule</button>
+          </div>
+          <button class="abtn send-now" type="submit" name="action" value="send" data-confirm-send>Send now to <span data-count>{counts[c!.audience] ?? 0}</span> people</button>
+          {c!.status === 'scheduled' && <p class="small">Scheduled for <b>{fmtDate(c!.scheduled_at)}</b>. Saving keeps the schedule.</p>}
+        </section>
+      </form>
+    ) : (
+      <div class="panel"><h2>Sent email</h2><p class="small muted">Subject: <b>{c!.subject}</b></p><p class="small muted">Preview text: {c!.preheader || '—'}</p></div>
+    )}
+
+    <aside class="preview-col">
+      <div class="preview-head"><b>Preview</b><span class="small muted">How it looks in an inbox</span></div>
+      <iframe class="preview" title="Email preview" src={`${here}/preview`} data-preview loading="lazy"></iframe>
+    </aside>
+  </div>
+
+  {editable && (
+    <div class="danger-zone">
+      {c!.status === 'scheduled' && <form method="post"><input type="hidden" name="action" value="unschedule" /><button class="abtn light sm" type="submit">Cancel schedule</button></form>}
+      <form method="post" data-confirm="Delete this campaign?"><input type="hidden" name="action" value="delete" /><button class="abtn danger sm" type="submit">Delete</button></form>
+    </div>
+  )}
+</Admin>
+<script define:vars={{ counts }}>
+  const form = document.querySelector('[data-editor]');
+  const frame = document.querySelector('[data-preview]');
+  // Live preview: re-render the email from the form as you type.
+  let timer;
+  const refresh = async () => {
+    if (!form || !frame) return;
+    const fd = new FormData(form);
+    const res = await fetch('/admin/campaigns/render', { method: 'POST', body: fd });
+    if (res.ok) frame.srcdoc = await res.text();
+  };
+  form?.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(refresh, 400); });
+  form?.addEventListener('change', () => { clearTimeout(timer); timer = setTimeout(refresh, 100); });
+  if (form) refresh();
+
+  // Coloured section on/off
+  const toggle = document.querySelector('[data-band-toggle]');
+  const bandBox = document.querySelector('[data-band]');
+  const syncBand = () => { if (bandBox) bandBox.hidden = !toggle?.checked; };
+  toggle?.addEventListener('change', syncBand); syncBand();
+
+  // Audience count on the Send button
+  const aud = document.querySelector('#audience');
+  const countEl = document.querySelector('[data-count]');
+  aud?.addEventListener('change', () => { if (countEl) countEl.textContent = counts[aud.value] ?? 0; });
+
+  // "Upload my own…" pictures
+  document.querySelectorAll('[data-image-select]').forEach((sel) => {
+    const key = sel.dataset.imageSelect;
+    const file = document.querySelector(`[data-upload-for="${key}"]`);
+    const hidden = document.querySelector(`input[name="${key}"]`);
+    const status = document.querySelector(`[data-upload-status="${key}"]`);
+    sel.addEventListener('change', () => { if (sel.value === 'upload' && !hidden.value) file.click(); });
+    file.addEventListener('change', async () => {
+      const f = file.files?.[0]; if (!f) return;
+      status.textContent = 'Uploading…';
+      const fd = new FormData(); fd.append('file', f);
+      const res = await fetch('/admin/upload', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (res.ok) { hidden.value = data.url; status.textContent = 'Your picture is uploaded.'; refresh(); }
+      else status.textContent = data.error || 'Upload failed';
+    });
+  });
+
+  // Confirm before sending to everyone
+  document.querySelector('[data-confirm-send]')?.addEventListener('click', (e) => {
+    const n = countEl?.textContent ?? '';
+    if (!confirm(`Send this email to ${n} people now? This can’t be undone.`)) e.preventDefault();
+  });
+  document.querySelectorAll('form[data-confirm]').forEach((f) =>
+    f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }),
+  );
+
+  // While sending: keep sending batches and update the progress bar.
+  const prog = document.querySelector('[data-progress]');
+  if (prog && prog.dataset.status === 'sending') {
+    const tick = async () => {
+      const fd = new FormData(); fd.append('action', 'tick');
+      const res = await fetch(location.pathname, { method: 'POST', body: fd });
+      if (!res.ok) return setTimeout(tick, 8000);
+      const p = await res.json();
+      prog.querySelector('[data-sent]').textContent = p.sent;
+      prog.querySelector('[data-total]').textContent = p.total;
+      prog.querySelector('[data-bar]').style.width = (p.total ? Math.round((p.sent / p.total) * 100) : 0) + '%';
+      if (p.status === 'sending') setTimeout(tick, 3000); else location.reload();
+    };
+    setTimeout(tick, 1500);
+  }
+</script>
+<style>
+  .editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 20px; align-items: start; }
+  @media (max-width: 1100px) { .editor-grid { grid-template-columns: minmax(0, 1fr); } .preview-col { position: static !important; } }
+  .editor { display: grid; gap: 20px; }
+  .preview-col { position: sticky; top: 16px; display: grid; gap: 8px; }
+  .preview-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .preview { width: 100%; height: min(80vh, 900px); border: 2px solid #000; border-radius: 16px; background: #F4F1EA; }
+  .swatches { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatches legend { font-weight: 700; color: #000; font-size: 14px; margin-bottom: 6px; padding: 0; }
+  .swatch { position: relative; display: inline-flex; align-items: center; gap: 6px; border: 2px solid #000; border-radius: 99px; padding: 4px 12px 4px 4px; cursor: pointer; font-size: 13px; font-weight: 600; background: #fff; }
+  .swatch::before { content: ''; width: 20px; height: 20px; border-radius: 50%; background: var(--c); border: 1.5px solid #000; }
+  .swatch input { position: absolute; opacity: 0; pointer-events: none; }
+  .swatch:has(input:checked) { background: #000; color: #fff; }
+  .swatch:has(input:focus-visible) { outline: 3px solid var(--purple); outline-offset: 2px; }
+  .band-fields { margin-top: 14px; }
+  .send-panel { display: grid; gap: 14px; background: var(--citron); }
+  .send-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .send-row .field { flex: 1 1 220px; margin: 0; }
+  .send-now { padding: 14px 20px; font-size: 17px; justify-self: start; background: var(--tomato); color: #000; }
+  .danger-zone { display: flex; gap: 10px; margin-top: 24px; }
+  .status-panel { margin-bottom: 20px; display: grid; gap: 10px; }
+  .status-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .bar { height: 14px; border: 2px solid #000; border-radius: 99px; overflow: hidden; background: #fff; }
+  .bar span { display: block; height: 100%; background: var(--lime); transition: width .4s ease; }
+  code { background: #ecebe6; padding: 2px 6px; border-radius: 6px; font-size: 12px; overflow-wrap: anywhere; }
+</style>

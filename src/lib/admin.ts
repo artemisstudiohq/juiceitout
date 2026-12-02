@@ -69,6 +69,18 @@ const FLASH: Record<string, string> = {
   'bad-image': 'Cover images must be JPG, PNG, WebP or GIF and under 5 MB.',
   'bad-dates': 'The end time must be after the start time.',
   'last-owner': 'You can’t remove the only owner.',
+  emailed: 'Email sent.',
+  'email-off': 'Emails can’t be sent yet: the email service isn’t connected. It gets set up when the site goes live.',
+  'email-failed': 'The email couldn’t be sent. Try again in a minute.',
+  'test-sent': 'Test email sent. Check your inbox (and the spam folder, just in case).',
+  'campaign-started': 'Sending has started. You can leave this page: it carries on by itself.',
+  'campaign-scheduled': 'Scheduled. It will send at the time you set.',
+  'campaign-unscheduled': 'Schedule cancelled. The campaign is a draft again.',
+  'campaign-resumed': 'Sending again.',
+  'missing-subject': 'Please add a subject line.',
+  'bad-schedule': 'Pick a time in the future to send it.',
+  'no-audience': 'Nobody is on that list yet, so there’s no one to send to.',
+  'locked': 'This campaign has already been sent, so it can’t be changed. Duplicate it to send something similar.',
 };
 export function flash(url: URL): { ok?: string; err?: string } {
   const ok = url.searchParams.get('ok');

@@ -9,6 +9,11 @@ export interface Env {
   CURRENCY: string;
   /** Secret needed once, on /admin/setup, to create the first owner account. */
   ADMIN_SETUP_KEY?: string;
+  /** Resend API key (secret). `log` prints emails instead of sending (local dev). */
+  RESEND_API_KEY?: string;
+  /** e.g. "Juice It Out <hello@juiceitout.com>" — the domain must be verified in Resend. */
+  EMAIL_FROM?: string;
+  EMAIL_REPLY_TO?: string;
 }
 
 export const env = cfEnv as unknown as Env;
