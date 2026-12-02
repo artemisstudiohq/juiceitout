@@ -1,0 +1,88 @@
+export interface Product {
+  id: number;
+  slug: string;
+  name: string;
+  description: string;
+  price_kobo: number;
+  image_key: string | null;
+  stock: number | null;
+  active: number;
+}
+
+export interface Order {
+  id: number;
+  reference: string;
+  status: string;
+  customer_name: string;
+  customer_email: string;
+  total_kobo: number;
+  currency: string;
+}
+
+export interface Post {
+  id: number;
+  slug: string;
+  title: string;
+  excerpt: string;
+  body_md: string;
+  cover_key: string | null;
+  author: string;
+  published_at: string | null;
+}
+
+export interface Announcement {
+  id: number;
+  message: string;
+  link_url: string | null;
+  link_label: string | null;
+}
+
+export const getProduct = (db: D1Database, slug: string) =>
+  db.prepare('SELECT * FROM products WHERE slug = ? AND active = 1').bind(slug).first<Product>();
+
+export const listPublishedPosts = async (db: D1Database, limit = 20) =>
+  (
+    await db
+      .prepare(
+        `SELECT id, slug, title, excerpt, cover_key, author, published_at, '' AS body_md
+         FROM posts WHERE status = 'published' AND published_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')
+         ORDER BY published_at DESC LIMIT ?`,
+      )
+      .bind(limit)
+      .all<Post>()
+  ).results;
+
+export const getPublishedPost = (db: D1Database, slug: string) =>
+  db
+    .prepare(
+      `SELECT * FROM posts WHERE slug = ? AND status = 'published'
+       AND published_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')`,
+    )
+    .bind(slug)
+    .first<Post>();
+
+export const getActiveAnnouncement = (db: D1Database) =>
+  db
+    .prepare(
+      `SELECT id, message, link_url, link_label FROM announcements
+       WHERE active = 1
+         AND (starts_at IS NULL OR starts_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+         AND (ends_at IS NULL OR ends_at > strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+       ORDER BY created_at DESC LIMIT 1`,
+    )
+    .first<Announcement>();
+
+export function newToken() {
+  return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function subscribe(db: D1Database, email: string, name: string, source: string) {
+  await db
+    .prepare(
+      `INSERT INTO subscribers (email, name, source, unsubscribe_token) VALUES (?, ?, ?, ?)
+       ON CONFLICT(email) DO UPDATE SET status = 'subscribed', unsubscribed_at = NULL
+       WHERE subscribers.status = 'unsubscribed' AND excluded.source = 'newsletter'`,
+    )
+    .bind(email.trim().toLowerCase(), name.trim(), source, newToken())
+    .run();
+}

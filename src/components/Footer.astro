@@ -1,0 +1,34 @@
+---
+const status = Astro.url.searchParams.get('subscribed');
+const year = new Date().getFullYear();
+---
+<footer class="site-footer" id="newsletter">
+  <div class="container grid">
+    <div>
+      <p class="logo">Juice It Out</p>
+      <p class="muted">Ideas Journal. Capture it, shape it, juice it out.</p>
+    </div>
+    <form method="post" action="/api/subscribe" class="news">
+      <label for="news-email"><strong>Get ideas in your inbox</strong></label>
+      <input type="hidden" name="redirect" value={Astro.url.pathname} />
+      <div class="inline">
+        <input id="news-email" type="email" name="email" required placeholder="you@example.com" autocomplete="email" />
+        <button class="btn" type="submit">Subscribe</button>
+      </div>
+      {status === '1' && <p class="ok small">Thanks, you're on the list.</p>}
+      {status === 'invalid' && <p class="small">Please enter a valid email.</p>}
+    </form>
+  </div>
+  <div class="container legal muted">© {year} Juice It Out</div>
+</footer>
+<style>
+  .site-footer { border-top: 1px solid var(--color-line); margin-top: 40px; padding-top: 40px; }
+  .grid { display: grid; gap: 24px; grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .grid { grid-template-columns: 1fr 1fr; } }
+  .logo { font: 700 1.3rem var(--font-display); margin: 0 0 6px; }
+  .news { display: grid; gap: 10px; }
+  .inline { display: flex; gap: 8px; flex-wrap: wrap; }
+  .inline input { flex: 1 1 200px; font: inherit; padding: .75em .9em; border-radius: 999px; border: 1.5px solid var(--color-line); }
+  .small { font-size: .9rem; margin: 0; padding: 6px 10px; border-radius: 8px; }
+  .legal { padding-block: 24px; font-size: .9rem; }
+</style>

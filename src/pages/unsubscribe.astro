@@ -1,0 +1,30 @@
+---
+import Base from '../layouts/Base.astro';
+import { env } from '../lib/env';
+
+const token = Astro.url.searchParams.get('token') ?? '';
+let done = false;
+if (token && Astro.request.method === 'POST') {
+  const r = await env.DB.prepare(
+    `UPDATE subscribers SET status = 'unsubscribed', unsubscribed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
+     WHERE unsubscribe_token = ?`,
+  ).bind(token).run();
+  done = r.meta.changes > 0;
+}
+---
+<Base title="Unsubscribe">
+  <section class="container narrow page">
+    {done ? (
+      <>
+        <h1>You're unsubscribed</h1>
+        <p>You won't get any more emails from us. Changed your mind? You can sign up again any time.</p>
+      </>
+    ) : (
+      <>
+        <h1>Unsubscribe</h1>
+        <p>Stop receiving Juice It Out emails?</p>
+        <form method="post"><button class="btn" type="submit">Unsubscribe</button></form>
+      </>
+    )}
+  </section>
+</Base>

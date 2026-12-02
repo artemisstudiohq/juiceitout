@@ -1,0 +1,32 @@
+---
+import Base from '../../layouts/Base.astro';
+import { env } from '../../lib/env';
+import { listPublishedPosts } from '../../lib/db';
+
+const posts = await listPublishedPosts(env.DB, 50);
+const fmt = (d: string | null) => d ? new Date(d).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+---
+<Base title="Blog" description="Ideas, prompts and stories from Juice It Out.">
+  <section class="container page">
+    <h1>Blog</h1>
+    {posts.length === 0 && <p class="muted">No posts yet. Check back soon.</p>}
+    <div class="list">
+      {posts.map((p) => (
+        <a class="card item" href={`/blog/${p.slug}`}>
+          {p.cover_key && <img src={`/media/${p.cover_key}`} alt="" loading="lazy" />}
+          <p class="muted small">{fmt(p.published_at)}</p>
+          <h2>{p.title}</h2>
+          <p class="muted">{p.excerpt}</p>
+        </a>
+      ))}
+    </div>
+  </section>
+</Base>
+<style>
+  .list { display: grid; gap: 20px; grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .list { grid-template-columns: repeat(2, 1fr); } }
+  .item { text-decoration: none; }
+  .item img { border-radius: 10px; margin-bottom: 12px; aspect-ratio: 16/9; object-fit: cover; width: 100%; }
+  .item h2 { font-size: 1.4rem; }
+  .small { font-size: .9rem; margin: 0 0 4px; }
+</style>
