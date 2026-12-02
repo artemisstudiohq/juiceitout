@@ -1,62 +1,371 @@
 ---
 import Base from '../layouts/Base.astro';
-import { env } from '../lib/env';
-import { getProduct, listPublishedPosts } from '../lib/db';
-import { formatNaira } from '../lib/money';
+import Header from '../components/Header.astro';
+import Carousel from '../components/Carousel.astro';
 
-const [product, posts] = await Promise.all([
-  getProduct(env.DB, 'ideas-journal'),
-  listPublishedPosts(env.DB, 3),
-]);
+const benefits = [
+  { bg: 'var(--sky)', icon: '🗓️', title: 'Turns “Someday” into “Today”', text: 'You know those ideas that sit in the back of your mind, waiting for the right moment? This journal makes sure that moment is now. It transforms your excitement and inspiration into real, tangible steps – no more waiting for the “perfect time.”' },
+  { bg: 'var(--cream)', icon: '🧠', title: 'Clear Mental Clutter', text: 'Feeling overwhelmed by too many ideas or not knowing where to start? This journal brings order to the chaos. It acts as your personal roadmap, filtering out distractions and giving your ideas the space to breathe and thrive.' },
+  { bg: 'var(--citron)', icon: '💪🏾', title: 'Keeps You Motivated With Visible Progress', text: 'Ever started something and lost momentum halfway? Not this time. With visual progress trackers, you’ll see how far you’ve come – and that’s powerful. Every section you fill in feels like a small victory, pushing you forward.' },
+  { bg: 'var(--blush)', icon: '💡', title: 'Spark New Ideas When You Feel Stuck', text: 'Creativity block? This journal is designed to unlock new insights through thought-provoking prompts. It’s like having a brainstorming partner by your side, guiding you through the moments when inspiration runs dry.' },
+  { bg: 'var(--peach)', icon: '💯', title: 'Gives You A Sense Of Accomplishment', text: 'Imagine the feeling of flipping through your journal and seeing all the ideas you’ve turned into reality. By the end of 90 days, you won’t just feel productive – you’ll feel proud. You’ll have proof of your growth and success.' },
+  { bg: 'var(--lilac)', icon: '🧑‍⚖️', title: 'Feels Like Having A Personal Coach In Your Hands', text: 'This journal isn’t just paper – it’s like a mentor, guiding you through the twists and turns of your ideas. It holds you accountable in a way that feels supportive, not pressuring.' },
+  { bg: 'var(--mint)', icon: '⚡️', title: 'Reminds You of Your Worth And Potential', text: 'Sometimes all you need is a reminder that your ideas matter. This journal does just that. Every page is a nudge saying, “Your ideas are valuable – let’s bring them to life.”' },
+  { bg: 'var(--salmon)', icon: '✅', title: 'Keeps You Consistent Without Overwhelming You', text: 'Consistency doesn’t have to feel like a grind. The journal’s layout is simple but effective, designed to fit into your routine without feeling like just another task. It flows with you, not against you.' },
+];
+
+// Rows of the "Get To Know Your Journal" grid; `w` is the card's design width.
+const inside = [
+  [
+    { bg: 'var(--cream)', w: 630, title: '12-Week Progress Framework', text: 'You know those ideas that sit in the back of your mind, waiting for the right moment? This journal makes sure that moment is now. It transforms your excitement and inspiration into real, tangible steps – no more waiting for the “perfect time.”' },
+    { bg: '#fff', w: 398, title: 'Problem Solution-Mapping', text: 'This feature breaks down your ideas into problems, complications, root causes, and solutions, ensuring your thought process stays clear and actionable.' },
+  ],
+  [
+    { bg: 'var(--sky)', w: 377, title: 'Idea Exploration Prompt', text: 'Thought-provoking questions that guide you to zoom in and out of your idea, uncovering hidden potential and ensuring no detail is overlooked.' },
+    { bg: 'var(--citron)', w: 650, title: 'Research Dump Space', text: 'A dedicated area to brain-dump, sketch, and collect all research, inspirations, and insights without disrupting the main flow of your journal. Perfect for capturing spontaneous bursts of creativity.' },
+  ],
+  [
+    { bg: 'var(--blush)', w: 630, title: 'Planning and Execution Roadmap', text: 'A one-time deep dive section that transforms your ideas into actionable plans. This isn’t about daily or weekly inputs – it’s about creating meaningful milestones.' },
+    { bg: 'var(--peach)', w: 398, title: 'Reflection and Learn Section', text: 'Capture the lessons, breakthroughs, and even the mistakes. This section helps you refine your process, ensuring every idea leaves you better prepared for the next.' },
+  ],
+  [
+    { bg: 'var(--lilac)', w: 377, title: 'Undated Flexibility', text: 'Start anytime. There are no rigid dates – you’re in control of when to begin, allowing your ideas to flow naturally without external pressure.' },
+    { bg: 'var(--mint)', w: 650, title: 'Elegant Minimalist Design', text: 'The journal’s sleek layout feels inviting, making you want to return to it day after day. Designed to spark creativity without overwhelming the senses.' },
+  ],
+];
+
+// Placeholder testimonials from the design; replace with real customer quotes.
+const testimonials = [
+  { bg: 'var(--sand)', name: 'PrinceDynamic', role: 'Brand Designer & Art Director', quote: '“The Juice It Out Journal has completely transformed the way I brainstorm and organize my ideas. Its unique structure helps me turn abstract thoughts into clear, actionable designs. I’ve never been this confident, and people around me have noticed the difference too. It’s like having a personal coach on every project!”' },
+  { bg: 'var(--salmon)', name: 'PrinceDynamic', role: 'Brand Designer & Art Director', quote: '“The Juice It Out Journal has completely transformed the way I brainstorm and organize my ideas. Its unique structure helps me turn abstract thoughts into clear, actionable designs. I’ve never been this confident, and people around me have noticed the difference too. It’s like having a personal coach on every project!”' },
+];
+
+// The design repeats one placeholder question; these answers use copy from the design.
+const faqs = [
+  { q: 'What makes this journal different from other journals in the market?', a: 'It isn’t just a place to write things down. It is a guided framework that moves you from idea to execution: problem-solution mapping, idea exploration prompts, a research dump space, a planning and execution roadmap, and a 12-week progress framework.' },
+  { q: 'Do I need to start on a particular date?', a: 'No. The journal is undated, so you can start anytime and pause anytime. You are in control of when to begin.' },
+  { q: 'What comes in the box?', a: 'Every box of the Juice It Out Ideas Journal comes with a copy of the Pocket Buddy, a slim notepad for capturing ideas anytime and anywhere.' },
+  { q: 'Who is the journal for?', a: 'Dreamers, doers and changemakers: visionaries, creators, entrepreneurs and problem-solvers who have ideas and want to bring them to life.' },
+  { q: 'How do I pay?', a: 'Checkout is handled securely by Paystack. You can pay with your card, bank transfer and the other options Paystack offers.' },
+  { q: 'How can I get in touch?', a: 'Send us a message on the contact page or email community@juiceitout.com. We’re just one message away.' },
+];
 ---
-<Base>
-  <section class="hero">
-    <div class="container hero-grid">
-      <div>
-        <p class="eyebrow">The Ideas Journal</p>
-        <h1>Don't let your best ideas go to waste.</h1>
-        <p class="lead muted">A guided journal to capture ideas the moment they show up, shape them into plans, and actually juice them out.</p>
-        <div class="cta">
-          <a class="btn" href="/journal/checkout">Get the journal{product && ` · ${formatNaira(product.price_kobo)}`}</a>
-          <a class="btn secondary" href="/journal">See inside</a>
-        </div>
+<Base ownHeader>
+  <!-- Hero -->
+  <section class="hero-wrap">
+    <div class="hero">
+      <div class="pattern" aria-hidden="true"></div>
+      <img class="swirl s1" src="/images/hero-swirl.svg" alt="" aria-hidden="true" />
+      <img class="swirl s2" src="/images/hero-swirl.svg" alt="" aria-hidden="true" />
+      <Header />
+      <div class="hero-copy">
+        <p class="spark">Light Your Spark</p>
+        <h1 class="sticker hero-title">Where Ideas<br />Take Flight</h1>
+        <p class="hero-sub">Your Journal, Your Masterpiece. Lightweight, Powerful, And Ready To Bring Your Vision To Life.</p>
       </div>
-      <div class="hero-art" aria-hidden="true"></div>
+      <div class="hero-book">
+        <img src="/images/hero-book.webp" alt="The Juice It Out Ideas Journal cover" width="309" height="438" />
+        <img class="b-blob" src="/images/jio-custom-small.svg" alt="" aria-hidden="true" />
+        <img class="b-sun" src="/images/sun-hero.svg" alt="" aria-hidden="true" />
+      </div>
+      <img class="hero-wave" src="/images/wave.svg" alt="" aria-hidden="true" />
     </div>
   </section>
 
-  <section class="container features">
-    <div class="card"><h3>Capture</h3><p class="muted">Quick pages for jotting ideas before they slip away.</p></div>
-    <div class="card"><h3>Shape</h3><p class="muted">Prompts that turn a spark into a clear plan.</p></div>
-    <div class="card"><h3>Act</h3><p class="muted">Trackers that keep you moving from idea to done.</p></div>
+  <!-- Ideas rule the world -->
+  <section class="section intro">
+    <img class="decor hide-sm" style="right:max(-20px, calc(50% - 700px)); top:180px; width:204px; transform:rotate(-25deg)" src="/images/squiggle-1.svg" alt="" aria-hidden="true" />
+    <img class="decor hide-sm" style="left:max(-30px, calc(50% - 650px)); top:720px; width:152px" src="/images/sun-1.svg" alt="" aria-hidden="true" />
+    <div class="container stack">
+      <div class="section-head narrow-head">
+        <p class="eyebrow muted-eyebrow">Where Ideas Take the Spotlight</p>
+        <h2 class="h2">Ideas Rule The World. Let Yours Lead.</h2>
+        <p class="body-lg">You’ve had that spark, that one moment of inspiration. But where does it go? With the Juice It Out Journal, you can capture, refine, and execute your ideas with precision. This isn’t just a journal—it’s your blueprint for success.</p>
+      </div>
+      <div class="gallery">
+        <div class="g-main"><img src="/images/jio-book.webp" alt="Two Juice It Out Ideas Journals" width="1100" height="943" loading="lazy" /></div>
+        <div class="g-side">
+          <div class="g-tile"><img src="/images/gallery-1.webp" alt="Juice It Out journals in their gift box" width="1100" height="733" loading="lazy" /></div>
+          <div class="g-tile"><img src="/images/gallery-2.webp" alt="The Unbox Your Spark box" width="1100" height="733" loading="lazy" /></div>
+        </div>
+      </div>
+      <div class="cta-stack">
+        <a class="btn" href="/journal/checkout">Pre-order Now</a>
+        <p class="cta-note">*Limited Copies Available</p>
+      </div>
+    </div>
   </section>
 
-  {posts.length > 0 && (
-    <section class="container latest">
-      <h2>From the blog</h2>
-      <div class="posts">
-        {posts.map((p) => (
-          <a class="card post" href={`/blog/${p.slug}`}>
-            <h3>{p.title}</h3>
-            <p class="muted">{p.excerpt}</p>
-          </a>
+  <!-- Two columns -->
+  <section class="section two-col-sec">
+    <div class="container two-col">
+      <div class="section-head">
+        <p class="eyebrow">Sleek. Powerful. Transformational.</p>
+        <h2 class="h2">A Tool That Works as Hard and Smart as You Do.</h2>
+        <p class="body-lg">Meet the tool that bridges the gap between fleeting thoughts and tangible results. Designed to guide, inspire, and transform, this journal is perfect for dreamers, doers, and changemakers. It’s where innovation meets execution.</p>
+      </div>
+      <div class="section-head">
+        <p class="eyebrow">Designed for Dreamers and Doers</p>
+        <h2 class="h2">Where Inspiration Meets Structure.</h2>
+        <p class="body-lg">This isn’t just a journal—it’s the canvas where your boldest ideas take shape. Designed to bring order to your creativity, it provides the clarity you need without dimming the spark that drives you. Every page invites you to think deeply, while gentle prompts guide your thoughts into actionable brilliance.<br />Let your ideas flow freely, knowing there’s a space that holds them with intention and purpose.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Wide product shot -->
+  <section class="section wide-shot">
+    <img class="decor hide-sm" style="left:max(-30px, calc(50% - 760px)); top:20px; width:204px; transform:rotate(-25deg)" src="/images/squiggle-2.svg" alt="" aria-hidden="true" />
+    <img class="decor hide-sm" style="right:max(-20px, calc(50% - 700px)); bottom:-40px; width:207px; transform:rotate(14.6deg)" src="/images/jio-custom.svg" alt="" aria-hidden="true" />
+    <div class="container stack">
+      <img class="wide-img" src="/images/gallery-wide.webp" alt="The Juice It Out journals, Pocket Buddy and gift box" width="2000" height="1333" loading="lazy" />
+      <div class="cta-stack">
+        <a class="btn" href="/journal/checkout">Pre-order Now</a>
+        <p class="cta-note">*Limited Copies Available</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Benefits carousel -->
+  <section class="section benefits">
+    <div class="container section-head">
+      <p class="eyebrow">A Journal That Works as Brilliantly as Your Mind</p>
+      <h2 class="h2">Discover What This Journal Can Do for You</h2>
+    </div>
+    <Carousel label="What the journal can do for you" controls="arrows">
+      {benefits.map((b) => (
+        <article class="benefit outlined" style={`background:${b.bg}`}>
+          <p class="emoji" aria-hidden="true">{b.icon}</p>
+          <h3>{b.title}</h3>
+          <p>{b.text}</p>
+        </article>
+      ))}
+    </Carousel>
+  </section>
+
+  <!-- Minimal effort -->
+  <section class="section">
+    <img class="decor hide-sm" style="right:-76px; top:40px; width:152px" src="/images/sun-3.svg" alt="" aria-hidden="true" />
+    <div class="container stack">
+      <div class="section-head">
+        <p class="eyebrow">Simple Pages, Profound Transformation</p>
+        <h2 class="h2">Minimal Effort. Maximum Results.</h2>
+        <p class="body-lg">Crafted for simplicity and ease, this journal doesn’t overwhelm you. Its clean design removes distractions and lets your ideas take center stage. Light enough to carry everywhere, impactful enough to change everything.</p>
+      </div>
+      <img class="round-img" src="/images/section-journal.webp" alt="The Ideas Journal on a green background" width="2000" height="1563" loading="lazy" />
+    </div>
+  </section>
+
+  <!-- Get to know your journal -->
+  <section class="section know">
+    <img class="decor hide-sm" style="left:max(-40px, calc(50% - 680px)); top:360px; width:207px; transform:rotate(14.6deg)" src="/images/jio-custom.svg" alt="" aria-hidden="true" />
+    <div class="container stack">
+      <div class="section-head" style="max-width:673px">
+        <p class="eyebrow">Small Enough to Carry Everywhere. Big Enough to Hold Your Dreams.</p>
+        <h2 class="h2">Get To Know Your Journal</h2>
+      </div>
+      <div class="know-grid">
+        {inside.map((row) => (
+          <div class="know-row">
+            {row.map((c) => (
+              <article class="know-card outlined" style={`background:${c.bg}; flex-grow:${c.w}`}>
+                <h3>{c.title}</h3>
+                <p>{c.text}</p>
+              </article>
+            ))}
+          </div>
+        ))}
+        <article class="know-card outlined buddy" style="background:var(--salmon)">
+          <div>
+            <h3>A Companion Wherever You Go: Your Pocket Buddy</h3>
+            <p>Meet Your Pocket Buddy, a sleek, pocket-sized journal that ensures your ideas are always within reach. Whether you’re on the move or need quick clarity, this little companion is designed for convenience and inspiration.</p>
+          </div>
+          <img src="/images/pocket-buddy.webp" alt="The Pocket Buddy notepad" width="1200" height="1172" loading="lazy" />
+        </article>
+      </div>
+      <div class="cta-stack">
+        <a class="btn" href="/journal/checkout">Pre-order Now</a>
+        <p class="cta-note">*Limited Copies Available</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Why this journal -->
+  <section class="section">
+    <img class="decor hide-sm" style="right:max(-20px, calc(50% - 700px)); bottom:20px; width:152px" src="/images/sun-2.svg" alt="" aria-hidden="true" />
+    <div class="container stack">
+      <div class="section-head">
+        <p class="eyebrow">Because the World Needs Your Ideas.</p>
+        <h2 class="h2">Why This Journal?</h2>
+        <p class="body-lg" style="color:#000">We understand how it feels to lose a great idea in the chaos of daily life. That’s why we created this journal—to ensure your thoughts have a home and your ideas have a future. Co-create with God and build the solutions the world has been waiting for.</p>
+      </div>
+      <div class="why-img outlined"><img src="/images/why-journal.webp" alt="Someone holding the Juice It Out Ideas Journal" width="2000" height="1125" loading="lazy" /></div>
+    </div>
+  </section>
+
+  <!-- Testimonials -->
+  <section class="section testimonials">
+    <div class="container section-head" style="max-width:var(--max)">
+      <div style="max-width:814px" class="section-head">
+        <p class="eyebrow">The Future Is Written by Those Who Dare to Dream</p>
+        <h2 class="h2">The Secret Weapon of Idea Builders</h2>
+        <p class="body-lg" style="line-height:1.5">The world’s greatest inventions started with a simple idea—and the courage to pursue it. This journal helps you move from thought to action, ensuring no dream stays locked away.</p>
+      </div>
+    </div>
+    <Carousel label="What people say" controls="dots" autoplay={6000}>
+      {testimonials.map((t) => (
+        <figure class="quote outlined" style={`background:${t.bg}`}>
+          <img src="/images/testimonial.webp" alt="" width="500" height="607" loading="lazy" />
+          <div>
+            <figcaption><strong>{t.name}</strong><span>{t.role}</span></figcaption>
+            <blockquote>{t.quote}</blockquote>
+          </div>
+        </figure>
+      ))}
+    </Carousel>
+  </section>
+
+  <!-- FAQ -->
+  <section class="section faq-sec">
+    <div class="container stack">
+      <hr class="rule" />
+      <div class="section-head">
+        <p class="eyebrow">We’ve Got Answers.</p>
+        <h2 class="h2">FAQ—Still Have Questions?</h2>
+      </div>
+      <div class="faq">
+        {faqs.map((f) => (
+          <details class="outlined">
+            <summary>{f.q}<img src="/images/chevron-down.svg" alt="" width="27" height="27" /></summary>
+            <p>{f.a}</p>
+          </details>
         ))}
       </div>
-    </section>
-  )}
+    </div>
+  </section>
 </Base>
+
 <style>
-  .hero { padding-block: 56px 40px; }
-  .hero-grid { display: grid; gap: 32px; align-items: center; }
-  @media (min-width: 860px) { .hero-grid { grid-template-columns: 1.1fr .9fr; } }
-  .eyebrow { text-transform: uppercase; letter-spacing: .12em; font-weight: 700; color: var(--color-brand); font-size: .85rem; }
-  .lead { font-size: 1.15rem; max-width: 36ch; }
-  .cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 24px; }
-  .hero-art { aspect-ratio: 4/5; border-radius: 24px; background: radial-gradient(circle at 30% 30%, #ffb36b, var(--color-brand) 60%, #c2470b); }
-  .features { display: grid; gap: 16px; grid-template-columns: 1fr; padding-block: 32px; }
-  @media (min-width: 760px) { .features { grid-template-columns: repeat(3, 1fr); } }
-  .latest { padding-block: 32px; }
-  .posts { display: grid; gap: 16px; grid-template-columns: 1fr; }
-  @media (min-width: 760px) { .posts { grid-template-columns: repeat(3, 1fr); } }
-  .post { text-decoration: none; }
+  /* ---------- Hero ---------- */
+  .hero-wrap { width: min(1369px, 100% - 2 * 16px); margin: 16px auto 0; container-type: inline-size; }
+  @media (min-width: 1400px) { .hero-wrap { margin-top: 30px; } }
+  .hero {
+    --u: calc(100cqw / 1369);
+    position: relative; overflow: hidden; background: var(--lime); border-radius: calc(42 * var(--u)) calc(42 * var(--u)) 0 0;
+    height: max(760px, calc(1028 * var(--u)));
+  }
+  .pattern {
+    position: absolute; inset: 0; opacity: .9;
+    background: url('/images/pattern.svg') center / calc(1391 * var(--u)) auto no-repeat;
+    transform: rotate(-90deg) scale(1.2);
+  }
+  .swirl { position: absolute; width: calc(691 * var(--u)); max-width: none; height: auto; transform: translate(-50%, -50%) rotate(18.38deg); top: 50%; }
+  .s1 { left: calc(371 * var(--u)); }
+  .s2 { left: calc(1088 * var(--u)); }
+  .hero-copy { position: relative; z-index: 2; text-align: center; display: grid; justify-items: center; margin-top: clamp(24px, calc(50 * var(--u)), 50px); }
+  .spark { font-size: clamp(17px, calc(22 * var(--u)), 22px); color: #000; text-transform: capitalize; }
+  .hero-title { font-size: clamp(64px, calc(132.8 * var(--u)), 132.8px); margin-top: clamp(14px, calc(30 * var(--u)), 30px); }
+  .hero-sub {
+    font: 500 clamp(16px, calc(19 * var(--u)), 19px)/1.25 var(--font-ui); color: var(--text); text-transform: capitalize;
+    max-width: 491px; margin-top: clamp(16px, calc(26 * var(--u)), 26px); padding-inline: 16px;
+  }
+  .hero-book {
+    position: absolute; z-index: 2; left: 50%; transform: translateX(-50%);
+    bottom: calc(-317 * var(--u)); width: clamp(260px, calc(548 * var(--u)), 548px);
+  }
+  .hero-book > img:first-child { width: 100%; aspect-ratio: 548 / 778; object-fit: cover; border: clamp(10px, calc(18.5 * var(--u)), 18.5px) solid #fff; border-radius: clamp(18px, calc(31 * var(--u)), 31px); }
+  .b-blob { position: absolute; left: -11.4%; top: 41%; width: 19.3%; transform: rotate(14.64deg); }
+  .b-sun { position: absolute; right: -5.8%; top: 2.8%; width: 19.4%; }
+  .hero-wave { position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); top: calc(100% - 61 * var(--u)); width: 108.4%; max-width: none; height: calc(153 * var(--u)); min-height: 40px; }
+  @media (max-width: 760px) {
+    .hero { height: 720px; border-radius: 28px; }
+    .swirl { width: 420px; }
+    .s1 { left: 15%; } .s2 { left: 92%; }
+    .hero-book { bottom: -150px; }
+  }
+
+  /* ---------- Shared ---------- */
+  .stack { display: grid; gap: clamp(28px, 3.5vw, 40px); position: relative; z-index: 1; }
+  .muted-eyebrow { color: var(--muted); }
+  .narrow-head { max-width: 842px; }
+  .intro .h2 { text-transform: capitalize; }
+
+  /* Bento: tall yellow tile on the left, two photos stacked on the right (Figma 1034x472). */
+  .gallery { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 26px; aspect-ratio: 1034 / 472; }
+  .g-main, .g-tile { position: relative; min-height: 0; border: 4px solid #000; border-radius: 10px; overflow: hidden; }
+  .g-main { background: var(--yellow); }
+  .g-main img { position: absolute; inset: 4%; width: 92%; height: 92%; object-fit: contain; }
+  .g-side { display: grid; grid-template-rows: minmax(0, 256fr) minmax(0, 192fr); gap: 24px; min-height: 0; }
+  .g-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  @media (max-width: 700px) {
+    .gallery { grid-template-columns: 1fr; gap: 16px; aspect-ratio: auto; }
+    .g-main { aspect-ratio: 504 / 460; }
+    .g-side { grid-template-rows: auto auto; gap: 16px; }
+    .g-tile { aspect-ratio: 504 / 256; }
+  }
+
+  .two-col { display: grid; grid-template-columns: 510fr 500fr; gap: clamp(32px, 3.5vw, 40px); align-items: start; }
+  @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
+
+  .wide-img { width: 100%; aspect-ratio: 1030 / 419; object-fit: cover; border: 6.5px solid #000; border-radius: 16px; }
+  .round-img { width: 100%; aspect-ratio: 1034 / 417; object-fit: cover; border-radius: clamp(20px, 3.8vw, 39px); }
+  .why-img { overflow: hidden; border-radius: clamp(20px, 3.8vw, 39px); aspect-ratio: 1050 / 417; }
+  .why-img img { width: 100%; height: 100%; object-fit: cover; object-position: 50% 40%; }
+
+  /* ---------- Benefits ---------- */
+  .benefits .section-head { margin-bottom: clamp(40px, 6vw, 93px); }
+  .benefit {
+    flex: 0 0 clamp(280px, 80vw, 371px); min-height: 422px; border-radius: 27px;
+    padding: 39px clamp(24px, 5vw, 36px); display: grid; align-content: start; gap: 24px; color: #000;
+  }
+  .emoji { font-size: 65px; line-height: 87px; }
+  .benefit h3 { font-size: 20px; color: #000; line-height: 1.3; }
+  .benefit p:last-child { font-size: 16px; line-height: 26px; margin-top: -8px; }
+
+  /* ---------- Get to know ---------- */
+  .know-grid { display: grid; gap: 20px; }
+  .know-row { display: flex; gap: 23px; }
+  .know-card {
+    flex: 1 1 0; border-radius: 14px; padding: clamp(24px, 3.5vw, 38px) clamp(22px, 3.6vw, 40px); min-height: 255px;
+    display: grid; align-content: center; gap: 11px; color: #000;
+  }
+  .know-card h3 { font-size: 21.4px; color: #000; }
+  .know-card p { font-size: clamp(16px, 1.6vw, 20px); line-height: 1.4; }
+  .buddy { grid-template-columns: 593fr 366fr; align-items: center; gap: 20px; padding-block: 0; overflow: hidden; }
+  .buddy > div { display: grid; gap: 11px; padding-block: 30px; }
+  .buddy img { width: 100%; height: 255px; object-fit: cover; object-position: 50% 30%; }
+  @media (max-width: 760px) {
+    .know-row { flex-direction: column; gap: 20px; }
+    .know-row > .know-card { flex-basis: auto; min-height: 0; }
+    .buddy { grid-template-columns: 1fr; }
+    .buddy img { height: 220px; margin-inline: auto; width: auto; }
+  }
+
+  /* ---------- Testimonials ---------- */
+  .testimonials .section-head { margin-bottom: clamp(32px, 4.5vw, 55px); }
+  .quote {
+    flex: 0 0 min(814px, 88vw); margin: 0; display: flex; gap: clamp(18px, 3vw, 40px); align-items: center;
+    padding: 28px 30px; min-height: 299px;
+  }
+  .quote img { width: 192px; height: 231px; object-fit: cover; border: var(--border); border-radius: 13px; flex: none; }
+  .quote figcaption { display: grid; margin-bottom: 10px; }
+  .quote strong { font-size: 20px; color: #000; line-height: 1.6; }
+  .quote figcaption span { font-size: 14px; color: var(--text); }
+  .quote blockquote { margin: 0; font-size: 16px; line-height: 26px; color: var(--text); }
+  @media (max-width: 640px) {
+    .quote { flex-direction: column; align-items: flex-start; }
+    .quote img { width: 120px; height: 144px; }
+  }
+
+  /* ---------- FAQ ---------- */
+  .rule { border: 0; border-top: 1px solid #575757; width: 100%; margin: 0 0 clamp(24px, 4vw, 48px); }
+  .faq { display: grid; gap: 22px; }
+  .faq details { background: var(--faq); border-radius: 18px; padding: 11px 24px; }
+  .faq summary {
+    list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    font-weight: 600; font-size: clamp(17px, 1.8vw, 22.4px); line-height: 1.85; color: #373737;
+  }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary img { flex: none; transition: transform .2s ease; }
+  .faq details[open] summary img { transform: rotate(180deg); }
+  .faq details p { padding: 4px 0 12px; font-size: clamp(16px, 1.6vw, 19px); line-height: 1.7; }
 </style>

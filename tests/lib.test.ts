@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { verifyWebhookSignature, newReference } from '../src/lib/paystack';
 import { parseCheckout } from '../src/lib/orders';
-import { formatNaira } from '../src/lib/money';
+import { formatNaira, formatNairaTag } from '../src/lib/money';
+import { parseContact } from '../src/lib/contact';
 import { renderMarkdown } from '../src/lib/markdown';
 
 describe('paystack webhook signature', () => {
@@ -50,5 +51,29 @@ describe('helpers', () => {
     expect(html).not.toContain('<script');
     expect(html).not.toContain('javascript:');
     expect(html).toContain('https://ok.com');
+  });
+});
+
+describe('contact form parsing', () => {
+  const form = (o: Record<string, string>) => {
+    const f = new FormData();
+    for (const [k, v] of Object.entries(o)) f.set(k, v);
+    return f;
+  };
+  it('accepts a complete message and normalises email', () => {
+    const r = parseContact(form({ name: ' Ada ', email: 'ADA@Example.com', message: 'Hi' }));
+    expect(r.ok && r.value).toEqual({ name: 'Ada', email: 'ada@example.com', phone: '', message: 'Hi' });
+  });
+  it('rejects missing name, bad email or empty message', () => {
+    expect(parseContact(form({ name: '', email: 'a@b.co', message: 'Hi' })).ok).toBe(false);
+    expect(parseContact(form({ name: 'Ada', email: 'nope', message: 'Hi' })).ok).toBe(false);
+    expect(parseContact(form({ name: 'Ada', email: 'a@b.co', message: '  ' })).ok).toBe(false);
+  });
+});
+
+describe('price tag format', () => {
+  it('always shows kobo', () => {
+    expect(formatNairaTag(2500000)).toBe('₦25,000.00');
+    expect(formatNairaTag(350000)).toBe('₦3,500.00');
   });
 });

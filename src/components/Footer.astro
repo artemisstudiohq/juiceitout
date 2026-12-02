@@ -1,34 +1,71 @@
 ---
 const status = Astro.url.searchParams.get('subscribed');
 const year = new Date().getFullYear();
+const links = [
+  { href: '/', label: 'Home' },
+  { href: '/about', label: 'About' },
+  { href: '/journal', label: 'Order' },
+  { href: '/products', label: 'Products' },
+  { href: '/blog', label: 'Blog' },
+  { href: '/contact', label: 'Contact' },
+];
 ---
 <footer class="site-footer" id="newsletter">
-  <div class="container grid">
-    <div>
-      <p class="logo">Juice It Out</p>
-      <p class="muted">Ideas Journal. Capture it, shape it, juice it out.</p>
-    </div>
-    <form method="post" action="/api/subscribe" class="news">
-      <label for="news-email"><strong>Get ideas in your inbox</strong></label>
-      <input type="hidden" name="redirect" value={Astro.url.pathname} />
-      <div class="inline">
-        <input id="news-email" type="email" name="email" required placeholder="you@example.com" autocomplete="email" />
-        <button class="btn" type="submit">Subscribe</button>
+  <div class="inner">
+    <div class="top">
+      <div class="brand">
+        <p class="name">JuiceItOut</p>
+        <nav aria-label="Footer">
+          {links.map((l) => <a href={l.href}>{l.label}</a>)}
+        </nav>
       </div>
-      {status === '1' && <p class="ok small">Thanks, you're on the list.</p>}
-      {status === 'invalid' && <p class="small">Please enter a valid email.</p>}
-    </form>
+      <form method="post" action="/api/subscribe" class="news">
+        <label for="news-email">Join our community</label>
+        <input type="hidden" name="redirect" value={Astro.url.pathname} />
+        <div class="inline">
+          <input id="news-email" type="email" name="email" required placeholder="Enter your email" autocomplete="email" />
+          <button type="submit">Subscribe</button>
+        </div>
+        {status === '1' && <p class="msg" role="status">Thanks, you're on the list.</p>}
+        {status === 'invalid' && <p class="msg" role="alert">Please enter a valid email.</p>}
+      </form>
+    </div>
+    <hr />
+    <div class="legal">
+      <p class="copy">{year} Juice It Out. All rights reserved</p>
+      <p class="credit">Designed by Artemis Studio</p>
+    </div>
   </div>
-  <div class="container legal muted">© {year} Juice It Out</div>
 </footer>
 <style>
-  .site-footer { border-top: 1px solid var(--color-line); margin-top: 40px; padding-top: 40px; }
-  .grid { display: grid; gap: 24px; grid-template-columns: 1fr; }
-  @media (min-width: 760px) { .grid { grid-template-columns: 1fr 1fr; } }
-  .logo { font: 700 1.3rem var(--font-display); margin: 0 0 6px; }
-  .news { display: grid; gap: 10px; }
-  .inline { display: flex; gap: 8px; flex-wrap: wrap; }
-  .inline input { flex: 1 1 200px; font: inherit; padding: .75em .9em; border-radius: 999px; border: 1.5px solid var(--color-line); }
-  .small { font-size: .9rem; margin: 0; padding: 6px 10px; border-radius: 8px; }
-  .legal { padding-block: 24px; font-size: .9rem; }
+  .site-footer {
+    width: min(1347px, 100% - 2 * var(--gutter)); margin: clamp(40px, 6vw, 80px) auto 24px;
+    background: var(--purple); border: var(--border); border-radius: 16px; color: #fff;
+    padding: clamp(40px, 7vw, 90px) clamp(20px, 4vw, 40px);
+  }
+  .inner { width: min(940px, 100%); margin-inline: auto; display: grid; gap: clamp(28px, 4vw, 50px); }
+  .top { display: flex; flex-wrap: wrap; gap: 32px; justify-content: space-between; align-items: center; }
+  .name { font: 700 32px/1.5 var(--font-body); margin-bottom: 20px; }
+  nav { display: flex; flex-wrap: wrap; gap: 12px 30px; font-weight: 700; font-size: 16px; }
+  nav a { text-decoration: none; }
+  nav a:hover { text-decoration: underline; }
+  .news { flex: 1 1 280px; max-width: 343px; min-width: 0; display: grid; gap: 8px; }
+  .news > * { min-width: 0; }
+  .news label { font-weight: 600; font-size: 20px; line-height: 2; }
+  .inline { display: flex; gap: 9px; }
+  .inline input {
+    flex: 1 1 0; width: 0; min-width: 0; height: 43px; border: 1px solid #fff; border-radius: 9px; background: transparent;
+    color: #fff; padding: 0 16px; font: 400 14px var(--font-body);
+  }
+  .inline input::placeholder { color: #fff; opacity: .85; }
+  .inline input:focus { outline: 2px solid var(--lime); outline-offset: 2px; }
+  .inline button {
+    background: var(--tomato); color: #000; border: var(--border); border-radius: 9px; padding: 0 18px; height: 43px;
+    font: 700 16px var(--font-body); cursor: pointer; flex: none;
+  }
+  .msg { font-size: 14px; background: #fff; color: #000; border-radius: 8px; padding: 6px 10px; }
+  hr { border: 0; border-top: 1px solid rgba(255, 255, 255, .8); margin: 0; width: 100%; }
+  .legal { display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; }
+  .copy { font-weight: 700; font-size: 16px; }
+  .credit { font-weight: 500; font-size: 14px; }
 </style>
