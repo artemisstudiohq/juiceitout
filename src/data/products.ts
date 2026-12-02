@@ -51,7 +51,7 @@ export const catalogue: CatalogueItem[] = [
       'Designed for visionaries, creators, and problem-solvers',
     ],
     comingSoon: false,
-    displayPrice: '₦25,000.00',
+    displayPrice: '₦30,000.00',
   },
   {
     slug: 'echoes-and-light',

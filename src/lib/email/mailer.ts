@@ -111,12 +111,14 @@ export interface CampaignRow {
   created_at: string; updated_at: string | null;
 }
 
-const BUYER_EMAILS = "SELECT lower(customer_email) FROM orders WHERE status IN ('paid','fulfilled')";
+export const BUYER_EMAILS = "SELECT lower(customer_email) FROM orders WHERE status IN ('paid','fulfilled')";
+/** A buyer has a paid order, or was marked as a buyer in the dashboard. */
+export const IS_BUYER = `(s.is_buyer = 1 OR s.email IN (${BUYER_EMAILS}))`;
 
 export const AUDIENCES: Record<string, { label: string; where: string }> = {
   all: { label: 'Everyone (subscribers and buyers)', where: '1 = 1' },
-  newsletter: { label: 'Subscribers who haven’t bought yet', where: `s.email NOT IN (${BUYER_EMAILS})` },
-  buyers: { label: 'People who have bought', where: `s.email IN (${BUYER_EMAILS})` },
+  newsletter: { label: 'Subscribers who haven’t bought yet', where: `NOT (${IS_BUYER})` },
+  buyers: { label: 'People who have bought', where: IS_BUYER },
 };
 
 export async function audienceCount(db: D1Database, audience: string): Promise<number> {
