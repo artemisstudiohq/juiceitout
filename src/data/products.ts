@@ -120,7 +120,7 @@ export const catalogue: CatalogueItem[] = [
       'Perfect companion to the JIO Ideas Journal',
       'Ideal for creatives, planners, and innovators',
     ],
-    comingSoon: false,
+    comingSoon: true, // Not on Selar yet (Prince, 2026-12-02).
     displayPrice: '₦3,500.00',
   },
 ];
