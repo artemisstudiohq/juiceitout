@@ -13,8 +13,8 @@ export const BATCH = 100;
 
 export const emailConfig = (): EmailConfig => ({
   apiKey: env.RESEND_API_KEY,
-  from: env.EMAIL_FROM || 'Juice It Out <hello@juiceitout.com>',
-  replyTo: env.EMAIL_REPLY_TO || 'community@juiceitout.com',
+  from: env.EMAIL_FROM || 'Juice It Out <hello@juiceitouthub.com>',
+  replyTo: env.EMAIL_REPLY_TO || 'community@juiceitouthub.com',
 });
 export const siteUrl = () => (env.SITE_URL || 'https://juiceitout.workers.dev').replace(/\/$/, '');
 export const unsubscribeUrl = (token: string) => `${siteUrl()}/unsubscribe?token=${encodeURIComponent(token)}`;

@@ -8,6 +8,6 @@ import cloudflare from '@astrojs/cloudflare';
 export default defineConfig({
   output: 'server',
   adapter: cloudflare({ imageService: 'passthrough' }),
-  site: 'https://juiceitout.workers.dev',
+  site: 'https://juiceitouthub.com',
   devToolbar: { enabled: false },
 });

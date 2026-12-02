@@ -11,7 +11,7 @@ export interface Env {
   ADMIN_SETUP_KEY?: string;
   /** Resend API key (secret). `log` prints emails instead of sending (local dev). */
   RESEND_API_KEY?: string;
-  /** e.g. "Juice It Out <hello@juiceitout.com>" — the domain must be verified in Resend. */
+  /** e.g. "Juice It Out <hello@juiceitouthub.com>" — the domain must be verified in Resend. */
   EMAIL_FROM?: string;
   EMAIL_REPLY_TO?: string;
 }
