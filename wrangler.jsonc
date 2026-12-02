@@ -13,7 +13,7 @@
   // Non-secret config. Secrets (PAYSTACK_SECRET_KEY) are set with
   // `wrangler secret put` and in .dev.vars locally, never committed.
   "vars": {
-    "SITE_URL": "https://juiceitout.workers.dev",
+    "SITE_URL": "https://juiceitouthub.com",
     "PAYSTACK_PUBLIC_KEY": "pk_test_replace_me",
     "CURRENCY": "NGN",
     // Sender for all emails. The domain must be verified in Resend before sending.
@@ -27,6 +27,7 @@
     {
       "binding": "DB",
       "database_name": "juiceitout",
+      "database_id": "5fe8ce90-42d1-477d-a964-b12d93b4f1ae",
       "migrations_dir": "migrations"
     }
   ],
