@@ -3,3 +3,5 @@ PAYSTACK_SECRET_KEY=sk_test_replace_me
 
 # One-time key for /admin/setup (creates the first owner account). Any long random string.
 ADMIN_SETUP_KEY=
+# Resend API key for emails (https://resend.com). Use "log" locally to print emails instead of sending.
+RESEND_API_KEY=log

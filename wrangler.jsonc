@@ -3,7 +3,10 @@
   "name": "juiceitout",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
-  // `main` and `assets` are filled in by the Astro Cloudflare adapter at build time.
+  // Custom entry: Astro for web requests + a cron that sends queued emails.
+  // `assets` is filled in by the Astro Cloudflare adapter at build time.
+  "main": "./src/worker.ts",
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true },
 
   // Non-secret config. Secrets (PAYSTACK_SECRET_KEY) are set with
@@ -11,7 +14,10 @@
   "vars": {
     "SITE_URL": "https://juiceitout.workers.dev",
     "PAYSTACK_PUBLIC_KEY": "pk_test_replace_me",
-    "CURRENCY": "NGN"
+    "CURRENCY": "NGN",
+    // Sender for all emails. The domain must be verified in Resend before sending.
+    "EMAIL_FROM": "Juice It Out <hello@juiceitout.com>",
+    "EMAIL_REPLY_TO": "community@juiceitout.com"
   },
 
   // D1 database and R2 bucket are auto-provisioned on first `wrangler deploy`.

@@ -26,7 +26,7 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   const res = await next();
   res.headers.set('cache-control', 'no-store');
   res.headers.set('x-robots-tag', 'noindex, nofollow');
-  res.headers.set('x-frame-options', 'DENY');
+  res.headers.set('x-frame-options', 'SAMEORIGIN'); // the email preview is framed by the campaign editor
   res.headers.set('referrer-policy', 'same-origin');
   return res;
 });

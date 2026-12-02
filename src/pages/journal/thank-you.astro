@@ -3,13 +3,14 @@ import Base from '../../layouts/Base.astro';
 import { env } from '../../lib/env';
 import { applyTransaction } from '../../lib/orders';
 import { verifyTransaction } from '../../lib/paystack';
+import { confirmationSender } from '../../lib/email/mailer';
 
 // Paystack redirects here with ?reference=... after payment.
 const reference = Astro.url.searchParams.get('reference') ?? Astro.url.searchParams.get('trxref') ?? '';
 let status: string | null = null;
 if (reference) {
   try {
-    status = await applyTransaction(env.DB, await verifyTransaction(env.PAYSTACK_SECRET_KEY, reference));
+    status = await applyTransaction(env.DB, await verifyTransaction(env.PAYSTACK_SECRET_KEY, reference), confirmationSender(env.DB, Astro.locals));
   } catch (err) {
     console.error(err);
     const row = await env.DB.prepare('SELECT status FROM orders WHERE reference = ?').bind(reference).first<{ status: string }>();

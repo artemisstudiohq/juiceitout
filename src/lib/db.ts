@@ -76,13 +76,16 @@ export function newToken() {
   return [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function subscribe(db: D1Database, email: string, name: string, source: string) {
-  await db
+/** Adds or re-subscribes an email. Returns true when the person is new (or came back) to the list. */
+export async function subscribe(db: D1Database, email: string, name: string, source: string): Promise<boolean> {
+  const row = await db
     .prepare(
       `INSERT INTO subscribers (email, name, source, unsubscribe_token) VALUES (?, ?, ?, ?)
        ON CONFLICT(email) DO UPDATE SET status = 'subscribed', unsubscribed_at = NULL
-       WHERE subscribers.status = 'unsubscribed' AND excluded.source = 'newsletter'`,
+       WHERE subscribers.status = 'unsubscribed' AND excluded.source = 'newsletter'
+       RETURNING id`,
     )
     .bind(email.trim().toLowerCase(), name.trim(), source, newToken())
-    .run();
+    .first<{ id: number }>();
+  return row != null;
 }

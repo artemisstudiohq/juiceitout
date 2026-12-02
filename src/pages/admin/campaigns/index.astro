@@ -1,0 +1,101 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { env } from '../../../lib/env';
+import { fmtDate } from '../../../lib/admin';
+import { AUDIENCES, emailConfig } from '../../../lib/email/mailer';
+import { isConfigured } from '../../../lib/email/send';
+import { PRESETS } from '../../../lib/email/presets';
+
+const db = env.DB;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const preset = PRESETS[String(form.get('preset'))] ?? PRESETS.blank;
+  const row = await db.prepare(
+    `INSERT INTO campaigns (subject, preheader, content_json, audience, status, updated_at)
+     VALUES (?, ?, ?, 'all', 'draft', strftime('%Y-%m-%dT%H:%M:%fZ','now')) RETURNING id`,
+  ).bind(preset.subject, preset.preheader, JSON.stringify(preset.content)).first<{ id: number }>();
+  return Astro.redirect(`/admin/campaigns/${row!.id}`, 303);
+}
+
+const rows = (await db.prepare(
+  `SELECT c.id, c.subject, c.status, c.audience, c.sent_count, c.scheduled_at, c.sent_at, c.created_at, c.updated_at,
+     (SELECT COUNT(*) FROM campaign_sends s WHERE s.campaign_id = c.id) AS total
+   FROM campaigns c ORDER BY COALESCE(c.sent_at, c.scheduled_at, c.updated_at, c.created_at) DESC LIMIT 100`,
+).all<{ id: number; subject: string; status: string; audience: string; sent_count: number; scheduled_at: string | null; sent_at: string | null; created_at: string; updated_at: string | null; total: number }>()).results;
+const subs = (await db.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE status = 'subscribed'").first<{ n: number }>())?.n ?? 0;
+const ready = isConfigured(emailConfig());
+const PILL: Record<string, [string, string]> = {
+  draft: ['grey', 'Draft'], scheduled: ['purple', 'Scheduled'], sending: ['lime', 'Sending…'], sent: ['green', 'Sent'], failed: ['red', 'Paused: error'],
+};
+const when = (r: (typeof rows)[number]) =>
+  r.status === 'sent' ? `Sent ${fmtDate(r.sent_at)}` : r.status === 'scheduled' ? `Sends ${fmtDate(r.scheduled_at)}` : `Edited ${fmtDate(r.updated_at ?? r.created_at)}`;
+---
+<Admin title="Email campaigns" active="campaigns">
+  {!ready && (
+    <p class="flash warn">Emails can’t go out yet: the email service gets connected when the site goes live. You can already write campaigns and preview them.</p>
+  )}
+  <section class="panel">
+    <h2>Start a new email</h2>
+    <p class="small muted" style="margin-bottom:14px">Pick a starting point from your designs. Everything can be changed. {subs} {subs === 1 ? 'person is' : 'people are'} on your list.</p>
+    <form method="post" class="presets">
+      {Object.entries(PRESETS).map(([key, p]) => (
+        <button type="submit" name="preset" value={key} class={`preset t-${p.content.theme}`}>
+          <span class="swatch" aria-hidden="true"></span>
+          <b>{p.label}</b>
+          <span class="small">{p.description}</span>
+        </button>
+      ))}
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Automatic emails</h2>
+    <p class="small muted" style="margin-bottom:12px">These go out by themselves. Click to see them.</p>
+    <ul class="auto">
+      <li><a href="/admin/campaigns/auto/welcome" target="_blank" rel="noopener">Welcome aboard</a><span class="small muted">When someone joins the list from the website</span></li>
+      <li><a href="/admin/campaigns/auto/received" target="_blank" rel="noopener">We’ve received your order</a><span class="small muted">As soon as an order is paid</span></li>
+      <li><a href="/admin/campaigns/auto/delivered" target="_blank" rel="noopener">Your order has been delivered</a><span class="small muted">When you press the button on a shipped order</span></li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>Your campaigns</h2>
+    {rows.length === 0 ? <p class="empty">No campaigns yet. Pick a starting point above.</p> : (
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Subject</th><th>Status</th><th>To</th><th class="num">Sent</th><th>When</th></tr></thead>
+          <tbody>
+            {rows.map((r) => {
+              const [tone, label] = PILL[r.status] ?? ['grey', r.status];
+              return (
+                <tr>
+                  <td><a class="row-link" href={`/admin/campaigns/${r.id}`}>{r.subject || '(no subject yet)'}</a></td>
+                  <td><span class={`pill ${tone}`}>{label}</span></td>
+                  <td class="small">{AUDIENCES[r.audience]?.label ?? r.audience}</td>
+                  <td class="num">{r.status === 'draft' || r.status === 'scheduled' ? '—' : `${r.sent_count}${r.total ? ` / ${r.total}` : ''}`}</td>
+                  <td class="small">{when(r)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    )}
+  </section>
+</Admin>
+<style>
+  .presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr)); gap: 12px; }
+  .preset {
+    display: grid; gap: 4px; text-align: left; padding: 0 0 14px; background: #fff; border: 2px solid #000; border-radius: 14px;
+    cursor: pointer; font: inherit; color: #000; overflow: hidden;
+  }
+  .preset:hover { box-shadow: 4px 4px 0 #000; transform: translate(-2px, -2px); }
+  .preset .swatch { height: 46px; border-bottom: 2px solid #000; margin-bottom: 8px; background: var(--c); }
+  .preset b, .preset .small { padding: 0 14px; }
+  .preset .small { color: var(--text); }
+  .auto { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .auto li { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+  .auto a { font-weight: 700; color: var(--purple); }
+  .t-orange { --c: #E87721; } .t-green { --c: #17B882; } .t-tomato { --c: #FE572A; }
+  .t-lime { --c: #DAFF02; } .t-purple { --c: #6456CA; } .t-pink { --c: #FFA0CA; }
+</style>

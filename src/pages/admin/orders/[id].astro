@@ -5,12 +5,15 @@ import { formatNaira } from '../../../lib/money';
 import { ORDER_STATUS, ORDER_TRANSITIONS, fmtDate, str } from '../../../lib/admin';
 import { verifyTransaction } from '../../../lib/paystack';
 import { applyTransaction } from '../../../lib/orders';
+import { confirmationSender, emailConfig, sendOrderDelivered, sendOrderReceived } from '../../../lib/email/mailer';
+import { isConfigured } from '../../../lib/email/send';
 
 interface OrderRow {
   id: number; reference: string; status: string; customer_name: string; customer_email: string; customer_phone: string;
   shipping_address: string; shipping_city: string; shipping_state: string; notes: string; subtotal_kobo: number;
   shipping_kobo: number; total_kobo: number; paystack_txn_id: string | null; paid_at: string | null;
   fulfilled_at: string | null; tracking_info: string; admin_notes: string; created_at: string; updated_at: string;
+  received_email_at: string | null; delivered_email_at: string | null;
 }
 const id = Number.parseInt(Astro.params.id ?? '', 10);
 const db = env.DB;
@@ -43,9 +46,30 @@ if (Astro.request.method === 'POST') {
     await db.prepare(`UPDATE orders SET admin_notes = ?, updated_at = ${NOW} WHERE id = ?`).bind(str(form, 'admin_notes', 4000), id).run();
     return Astro.redirect(`${here}?ok=saved`, 303);
   }
+  if (action === 'email-delivered' && order.status === 'fulfilled') {
+    if (!isConfigured(emailConfig())) return Astro.redirect(`${here}?err=email-off`, 303);
+    try {
+      await sendOrderDelivered(db, id);
+      return Astro.redirect(`${here}?ok=emailed`, 303);
+    } catch (e) {
+      console.error('delivered email failed', e);
+      return Astro.redirect(`${here}?err=email-failed`, 303);
+    }
+  }
+  if (action === 'email-received' && (order.status === 'paid' || order.status === 'fulfilled')) {
+    if (!isConfigured(emailConfig())) return Astro.redirect(`${here}?err=email-off`, 303);
+    await db.prepare('UPDATE orders SET received_email_at = NULL WHERE id = ?').bind(id).run();
+    try {
+      await sendOrderReceived(db, id);
+      return Astro.redirect(`${here}?ok=emailed`, 303);
+    } catch (e) {
+      console.error('confirmation email failed', e);
+      return Astro.redirect(`${here}?err=email-failed`, 303);
+    }
+  }
   if (action === 'verify' && order.status === 'pending') {
     try {
-      await applyTransaction(db, await verifyTransaction(env.PAYSTACK_SECRET_KEY, order.reference));
+      await applyTransaction(db, await verifyTransaction(env.PAYSTACK_SECRET_KEY, order.reference), confirmationSender(db, Astro.locals));
     } catch (e) {
       console.error('admin verify failed', e);
     }
@@ -90,6 +114,13 @@ const address = [order.shipping_address, order.shipping_city, order.shipping_sta
             </div>
             <button class="abtn" type="submit">{order.status === 'paid' ? 'Mark as shipped' : 'Save delivery details'}</button>
           </form>
+          {order.status === 'fulfilled' && (
+            <form method="post" class="mail-row">
+              <input type="hidden" name="action" value="email-delivered" />
+              <button class="abtn light" type="submit">{order.delivered_email_at ? 'Send “delivered” email again' : 'Email the customer: “Your order has been delivered”'}</button>
+              <p class="small muted">Send this once the courier confirms delivery.</p>
+            </form>
+          )}
         </section>
       )}
 
@@ -144,6 +175,8 @@ const address = [order.shipping_address, order.shipping_city, order.shipping_sta
           <dt>Ordered</dt><dd>{fmtDate(order.created_at)}</dd>
           <dt>Paid</dt><dd>{fmtDate(order.paid_at)}</dd>
           <dt>Shipped</dt><dd>{fmtDate(order.fulfilled_at)}</dd>
+          {(order.status === 'paid' || order.status === 'fulfilled') && <><dt>Confirmation email</dt><dd>{order.received_email_at ? fmtDate(order.received_email_at) : 'Not sent'}{' '}<form method="post" class="inline"><input type="hidden" name="action" value="email-received" /><button class="link-btn" type="submit">{order.received_email_at ? 'Resend' : 'Send now'}</button></form></dd></>}
+          {order.delivered_email_at && <><dt>Delivered email</dt><dd>{fmtDate(order.delivered_email_at)}</dd></>}
           {order.tracking_info && <><dt>Tracking</dt><dd>{order.tracking_info}</dd></>}
           <dt>Order number</dt><dd>{order.reference}</dd>
           {order.paystack_txn_id && <><dt>Paystack ID</dt><dd>{order.paystack_txn_id}</dd></>}
@@ -161,4 +194,7 @@ const address = [order.shipping_address, order.shipping_city, order.shipping_sta
   .note { white-space: pre-wrap; font-weight: 500; }
   .admin .ship .field { margin-bottom: 12px; }
   dd a { color: var(--purple); }
+  .mail-row { margin-top: 14px; padding-top: 14px; border-top: 1px dashed #000; display: grid; gap: 6px; justify-items: start; }
+  form.inline { display: inline; }
+  .link-btn { background: none; border: 0; padding: 0; color: var(--purple); font: 700 13px var(--font-body); text-decoration: underline; cursor: pointer; }
 </style>
