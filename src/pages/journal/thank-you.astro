@@ -1,0 +1,43 @@
+---
+import Base from '../../layouts/Base.astro';
+import { env } from '../../lib/env';
+import { applyTransaction } from '../../lib/orders';
+import { verifyTransaction } from '../../lib/paystack';
+
+// Paystack redirects here with ?reference=... after payment.
+const reference = Astro.url.searchParams.get('reference') ?? Astro.url.searchParams.get('trxref') ?? '';
+let status: string | null = null;
+if (reference) {
+  try {
+    status = await applyTransaction(env.DB, await verifyTransaction(env.PAYSTACK_SECRET_KEY, reference));
+  } catch (err) {
+    console.error(err);
+    const row = await env.DB.prepare('SELECT status FROM orders WHERE reference = ?').bind(reference).first<{ status: string }>();
+    status = row?.status ?? null;
+  }
+}
+const paid = status === 'paid' || status === 'fulfilled';
+---
+<Base title={paid ? 'Thank you' : 'Payment status'}>
+  <section class="container narrow page">
+    {paid ? (
+      <>
+        <h1>Thank you! 🎉</h1>
+        <p>Your payment went through and your order is on its way. Your order reference is <strong>{reference}</strong>.</p>
+        <p class="muted">We'll be in touch about delivery.</p>
+        <a class="btn" href="/products">Browse more journals</a>
+      </>
+    ) : status === 'pending' ? (
+      <>
+        <h1>We're confirming your payment</h1>
+        <p>This usually takes a few seconds. Refresh this page shortly. Reference: <strong>{reference}</strong>.</p>
+      </>
+    ) : (
+      <>
+        <h1>Payment not completed</h1>
+        <p>Your payment didn't go through, and you haven't been charged.</p>
+        <a class="btn" href="/journal/checkout">Try again</a>
+      </>
+    )}
+  </section>
+</Base>

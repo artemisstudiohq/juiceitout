@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "juiceitout",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  // `main` and `assets` are filled in by the Astro Cloudflare adapter at build time.
+  "observability": { "enabled": true },
+
+  // Non-secret config. Secrets (PAYSTACK_SECRET_KEY) are set with
+  // `wrangler secret put` and in .dev.vars locally, never committed.
+  "vars": {
+    "SITE_URL": "https://juiceitout.workers.dev",
+    "PAYSTACK_PUBLIC_KEY": "pk_test_replace_me",
+    "CURRENCY": "NGN"
+  },
+
+  // D1 database and R2 bucket are auto-provisioned on first `wrangler deploy`.
+  // Orders, products, blog posts, announcements, subscribers, campaigns.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "juiceitout",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Blog images and other uploads from the admin dashboard.
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "juiceitout-media" }]
+}

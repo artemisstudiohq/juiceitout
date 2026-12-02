@@ -1,0 +1,87 @@
+---
+/** Horizontal scroll-snap carousel that bleeds off the right edge, with arrow or dot controls. */
+interface Props {
+  label: string;
+  controls?: 'arrows' | 'dots';
+  /** Advance to the next item every N milliseconds, looping back to the start. */
+  autoplay?: number;
+}
+const { label, controls = 'arrows', autoplay } = Astro.props;
+---
+<div class="carousel" data-carousel data-controls={controls} data-autoplay={autoplay}>
+  <div class="track" role="region" aria-label={label} tabindex="0" data-track>
+    <slot />
+  </div>
+  {controls === 'arrows' ? (
+    <div class="arrows">
+      <button type="button" data-prev aria-label="Previous"><img src="/images/dot-a.svg" alt="" width="36" height="36" /></button>
+      <button type="button" data-next aria-label="Next"><img class="flip" src="/images/dot-a.svg" alt="" width="36" height="36" /></button>
+    </div>
+  ) : (
+    <div class="dots" data-dots aria-hidden="true"></div>
+  )}
+</div>
+<style>
+  .carousel { position: relative; z-index: 1; }
+  .track {
+    display: flex; gap: 29px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+    padding-inline: max(var(--gutter), calc((100% - var(--max)) / 2));
+    scroll-padding-inline: max(var(--gutter), calc((100% - var(--max)) / 2));
+    padding-block: 4px 8px;
+  }
+  .track::-webkit-scrollbar { display: none; }
+  .track > :global(*) { scroll-snap-align: start; }
+  .track:focus-visible { outline: 3px solid var(--purple); outline-offset: 4px; }
+  .arrows { display: flex; justify-content: center; gap: 8px; margin-top: clamp(32px, 5vw, 66px); }
+  .arrows button { border: 0; padding: 0; background: none; cursor: pointer; border-radius: 50%; }
+  .arrows button:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+  .arrows button:disabled { opacity: .45; cursor: default; }
+  .flip { transform: scaleX(-1); }
+  .dots { display: flex; justify-content: center; gap: 4px; margin-top: clamp(24px, 3vw, 37px); }
+  .dots :global(span) { width: 6px; height: 6px; border-radius: 50%; background: #686868; }
+  .dots :global(span.on) { background: #b4b3b3; }
+</style>
+<script>
+  document.querySelectorAll<HTMLElement>('[data-carousel]').forEach((root) => {
+    const track = root.querySelector<HTMLElement>('[data-track]')!;
+    const items = [...track.children] as HTMLElement[];
+    const step = () => (items[1] ? items[1].offsetLeft - items[0].offsetLeft : track.clientWidth);
+    const prev = root.querySelector<HTMLButtonElement>('[data-prev]');
+    const next = root.querySelector<HTMLButtonElement>('[data-next]');
+    const dots = root.querySelector<HTMLElement>('[data-dots]');
+    prev?.addEventListener('click', () => track.scrollBy({ left: -step(), behavior: 'smooth' }));
+    next?.addEventListener('click', () => track.scrollBy({ left: step(), behavior: 'smooth' }));
+    if (dots) dots.innerHTML = items.map(() => '<span></span>').join('');
+    const update = () => {
+      const max = track.scrollWidth - track.clientWidth - 2;
+      if (prev) prev.disabled = track.scrollLeft <= 2;
+      if (next) next.disabled = track.scrollLeft >= max;
+      if (dots) {
+        const i = Math.min(items.length - 1, Math.round(track.scrollLeft / Math.max(1, step())));
+        [...dots.children].forEach((d, j) => d.classList.toggle('on', j === i));
+      }
+    };
+    // Auto-advance; pauses while the visitor hovers, focuses or touches the carousel.
+    const delay = Number(root.dataset.autoplay);
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (delay > 0 && !reduced && items.length > 1) {
+      let paused = false;
+      const pause = () => { paused = true; };
+      const resume = () => { paused = false; };
+      root.addEventListener('mouseenter', pause);
+      root.addEventListener('mouseleave', resume);
+      root.addEventListener('focusin', pause);
+      root.addEventListener('focusout', resume);
+      root.addEventListener('touchstart', pause, { passive: true });
+      root.addEventListener('touchend', () => setTimeout(resume, delay), { passive: true });
+      setInterval(() => {
+        if (paused || document.hidden) return;
+        const atEnd = track.scrollLeft >= track.scrollWidth - track.clientWidth - 2;
+        track.scrollTo({ left: atEnd ? 0 : track.scrollLeft + step(), behavior: 'smooth' });
+      }, delay);
+    }
+    track.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    update();
+  });
+</script>

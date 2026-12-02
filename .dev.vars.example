@@ -1,0 +1,2 @@
+# Copy to .dev.vars for local development. Use Paystack TEST keys only.
+PAYSTACK_SECRET_KEY=sk_test_replace_me

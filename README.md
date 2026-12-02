@@ -1,1 +1,84 @@
 # Juice It Out
+
+Website for the Juice It Out Ideas Journal: product page, Paystack checkout,
+on-site blog and announcements. Built with [Astro](https://astro.build) and
+runs entirely on Cloudflare (Workers + static assets, D1, R2).
+
+## Architecture
+
+| Piece | Where |
+| --- | --- |
+| Pages and API routes | Astro, server-rendered on a Cloudflare Worker (`src/pages`) |
+| Static files | Workers static assets (`public/`, built `_astro/*`) |
+| Database | Cloudflare D1, binding `DB` (`migrations/`) |
+| Images / uploads | Cloudflare R2, binding `MEDIA`, served at `/media/<key>` |
+| Payments | Paystack: server-side initialize, redirect to Paystack, verify on return + signed webhook |
+
+Prices are always read from the database on the server, never from the form.
+An order only moves to `paid` after the transaction is verified with Paystack
+and the amount and currency match. The redirect and the webhook can both
+arrive; the update is idempotent.
+
+### Data model (D1)
+
+- `products`, `orders`, `order_items`, `payment_events`: journal sales.
+- `posts`: blog (Markdown body, draft/published, scheduled `published_at`).
+- `announcements`: site-wide banner with optional start/end dates.
+- `subscribers`, `campaigns`, `campaign_sends`: email list and campaigns.
+- `admin_users`: dashboard roles.
+
+### Planned: admin dashboard (phase 2)
+
+The dashboard will live in this same project under `/admin`, protected by
+Cloudflare Access (Zero Trust, free for small teams), and read/write the tables
+above: manage orders and fulfilment, publish blog posts (with R2 image upload),
+schedule announcements, and build/send email campaigns from the Figma mail
+templates through an email provider (e.g. Resend or Cloudflare Email Service).
+
+## Pages
+
+Styled from the Figma file "JIO-Mails", page "Website" (desktop frames; mobile is
+responsive CSS). Images exported from Figma live in `public/images/`.
+
+| Path | Page |
+| --- | --- |
+| `/` | Landing page |
+| `/about`, `/contact` | About, Contact (form saves to `contact_messages`) |
+| `/products` | Catalogue |
+| `/products/<slug>` | Ideas Journal, Echoes & Light, The Soul Dump, Pocket Buddy |
+| `/journal` | Short link to `/products/ideas-journal` |
+| `/journal/checkout?product=<slug>` | Paystack checkout for any active product |
+| `/blog`, `/blog/<slug>` | Blog |
+
+Catalogue copy lives in `src/data/products.ts`. Prices for products on sale come
+from the `products` table (Ideas Journal ₦25,000, Pocket Buddy ₦3,500); Echoes &
+Light and The Soul Dump show "Coming Soon" with the design's prices.
+
+## Local development
+
+```sh
+npm install
+cp .dev.vars.example .dev.vars      # add your Paystack TEST secret key
+npm run db:migrate:local            # creates local D1 with the journal product
+npm run dev                         # http://localhost:4321
+npm test
+```
+
+Paystack test cards: https://paystack.com/docs/payments/test-payments
+
+## Deploying to Cloudflare
+
+```sh
+npx wrangler login
+npm run deploy                      # first deploy auto-creates the D1 database and R2 bucket
+npm run db:migrate:remote
+npx wrangler secret put PAYSTACK_SECRET_KEY
+```
+
+Then:
+
+1. Update `SITE_URL` and `PAYSTACK_PUBLIC_KEY` in `wrangler.jsonc` and redeploy.
+2. In the Paystack dashboard, set the webhook URL to `https://<site>/api/paystack/webhook`.
+3. When the domain is bought (Cloudflare Registrar), add it as a Custom Domain on the Worker.
+
+Switching to live payments is only a key change: use `sk_live_…` / `pk_live_…`.

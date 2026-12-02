@@ -1,0 +1,67 @@
+---
+import Base from '../../layouts/Base.astro';
+import { env } from '../../lib/env';
+import { getProduct } from '../../lib/db';
+import { formatNaira } from '../../lib/money';
+import { MAX_QTY } from '../../lib/orders';
+
+const slug = Astro.url.searchParams.get('product') || 'ideas-journal';
+const product = await getProduct(env.DB, slug);
+if (!product) return Astro.rewrite('/404');
+const art = product.image_key || '/images/jio-book.webp';
+const error = Astro.url.searchParams.get('error');
+const maxQty = product.stock !== null ? Math.min(MAX_QTY, product.stock) : MAX_QTY;
+const testMode = env.PAYSTACK_PUBLIC_KEY.startsWith('pk_test');
+---
+<Base title="Checkout">
+  <section class="container page checkout">
+    <form method="post" action="/api/checkout" class="card">
+      <h1>Checkout</h1>
+      <input type="hidden" name="product" value={product.slug} />
+      {testMode && <p class="alert ok">Test mode: no real money is charged. Use a Paystack test card.</p>}
+      {error && <p class="alert" role="alert">{error}</p>}
+
+      <div class="field"><label for="name">Full name</label><input id="name" name="name" required autocomplete="name" /></div>
+      <div class="row">
+        <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" required autocomplete="email" /></div>
+        <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="tel" required autocomplete="tel" /></div>
+      </div>
+      <div class="field"><label for="address">Delivery address</label><input id="address" name="address" required autocomplete="street-address" /></div>
+      <div class="row">
+        <div class="field"><label for="city">City</label><input id="city" name="city" required autocomplete="address-level2" /></div>
+        <div class="field"><label for="state">State</label><input id="state" name="state" required autocomplete="address-level1" /></div>
+      </div>
+      <div class="row">
+        <div class="field">
+          <label for="quantity">Quantity</label>
+          <input id="quantity" name="quantity" type="number" min="1" max={maxQty} value="1" required />
+        </div>
+      </div>
+      <div class="field"><label for="notes">Order notes (optional)</label><textarea id="notes" name="notes" rows="2"></textarea></div>
+      <label class="check"><input type="checkbox" name="subscribe" checked /> Send me ideas, tips and news by email</label>
+
+      <button class="btn pay" type="submit" disabled={maxQty < 1}>{maxQty < 1 ? 'Sold Out' : 'Pay with Paystack'}</button>
+    </form>
+
+    <aside class="card summary">
+      <h2>Your order</h2>
+      <div class="thumb"><img src={art} alt="" width="320" height="274" /></div>
+      <p class="pname">{product.name}</p>
+      <p class="pprice">{formatNaira(product.price_kobo)} <span class="muted">each</span></p>
+      <p class="muted small">{product.slug === 'ideas-journal' && 'Every box comes with a Pocket Buddy. '}Delivery fee confirmed before dispatch.</p>
+    </aside>
+  </section>
+</Base>
+<style>
+  .checkout { display: grid; gap: 24px; align-items: start; }
+  @media (min-width: 900px) { .checkout { grid-template-columns: 1.4fr .6fr; } }
+  .check { display: flex; gap: 10px; align-items: center; margin: 8px 0 20px; color: #000; }
+  .check input { width: 20px; height: 20px; accent-color: var(--purple); }
+  .pay { width: 100%; }
+  .summary { display: grid; gap: 10px; }
+  .summary h2 { font-size: 24px; }
+  .thumb { background: var(--yellow); border: 3px solid #000; border-radius: 14px; padding: 16px; display: grid; place-items: center; }
+  .pname { font-weight: 700; color: #000; font-size: 18px; }
+  .pprice { font-size: 22px; font-weight: 700; color: #000; }
+  .small { font-size: 14px; }
+</style>

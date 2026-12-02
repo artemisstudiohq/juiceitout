@@ -1,0 +1,47 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageBanner from '../../components/PageBanner.astro';
+import ProductArt from '../../components/ProductArt.astro';
+import { catalogue } from '../../data/products';
+---
+<Base title="Products" description="Browse the Juice It Out catalogue: we’ve got a journal for everything.">
+  <PageBanner title="BROWSE THROUGH OUR CATaLOGUE" tagline="We’ve got a journal for everything" color="var(--orange)" art="cover" />
+
+  <div class="container body">
+    <img class="decor hide-sm edge-l" style=" top:740px; width:152px" src="/images/sun-blue.svg" alt="" aria-hidden="true" />
+    <img class="decor hide-sm edge-r" style=" top:1440px; width:177px; transform:rotate(14.6deg)" src="/images/jio-custom.svg" alt="" aria-hidden="true" />
+    <section class="intro">
+      <h2 class="h2">Empowering Your Ideas to Thrive</h2>
+      <p class="body-lg">At Juice It Out, we believe that every idea has the potential to change the world. Our mission is to provide you with the tools, guidance, and support needed to transform your thoughts into impactful realities.</p>
+    </section>
+
+    <div class="list">
+      {catalogue.map((p, i) => (
+        <article class="item">
+          <a href={`/products/${p.slug}`} aria-label={p.name} tabindex="-1">
+            <ProductArt color={p.cardColor} image={p.image} comingSoon={p.comingSoon} eager={i === 0} />
+          </a>
+          <div class="info">
+            <h2 class="h2 name">{p.name}</h2>
+            <p class="body-lg">{p.summary}</p>
+            <div class="actions">
+              <a class="btn" href={`/products/${p.slug}`}>Learn More</a>
+              {p.comingSoon && <span class="btn outline is-disabled" aria-disabled="true">Coming Soon</span>}
+            </div>
+          </div>
+        </article>
+      ))}
+    </div>
+  </div>
+</Base>
+<style>
+  .body { position: relative; display: grid; gap: clamp(40px, 5vw, 56px); padding-top: clamp(48px, 7vw, 74px); }
+  .intro { display: grid; gap: 17px; }
+  .intro .h2, .name { text-transform: capitalize; }
+  .list { display: grid; gap: clamp(40px, 5vw, 62px); position: relative; z-index: 1; }
+  .item { display: grid; grid-template-columns: 505fr 457fr; gap: clamp(24px, 6.8vw, 68px); align-items: center; }
+  .item > a { display: block; text-decoration: none; }
+  .info { display: grid; gap: 17px; justify-items: start; }
+  .actions { display: flex; flex-wrap: wrap; gap: 20px; margin-top: 16px; }
+  @media (max-width: 760px) { .item { grid-template-columns: 1fr; } }
+</style>

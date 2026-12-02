@@ -1,0 +1,55 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageBanner from '../../components/PageBanner.astro';
+import ProductArt from '../../components/ProductArt.astro';
+import { findCatalogueItem } from '../../data/products';
+import { env } from '../../lib/env';
+import { getProduct } from '../../lib/db';
+import { formatNairaTag } from '../../lib/money';
+
+const item = findCatalogueItem(Astro.params.slug ?? '');
+if (!item) return Astro.rewrite('/404');
+
+// Products on sale take their price and stock from the database.
+const product = item.comingSoon ? null : await getProduct(env.DB, item.slug).catch(() => null);
+const price = product ? formatNairaTag(product.price_kobo) : item.displayPrice;
+const orderable = !!product && !(product.stock !== null && product.stock <= 0);
+const soldOut = !!product && !orderable;
+---
+<Base title={item.name.replace('JIO- ', '')} description={item.tagline} image={item.image === 'pocket' ? '/images/pocket-buddy.webp' : '/images/jio-book.webp'}>
+  <PageBanner title={item.bannerTitle} tagline={item.tagline} color={item.bannerColor} taglineColor={item.taglineColor}
+    art={item.image === 'pocket' ? 'pocket' : 'journal'} price={price} decor="blob" />
+
+  <div class="container body">
+    <img class="decor hide-sm edge-l" style=" top:760px; width:152px" src="/images/sun-blue.svg" alt="" aria-hidden="true" />
+    <img class="decor hide-sm edge-r" style=" top:880px; width:177px; transform:rotate(14.6deg)" src="/images/jio-custom-orange.svg" alt="" aria-hidden="true" />
+    <section class="block">
+      <h2 class="h2 cap">{item.name}</h2>
+      <p class="body-lg">{item.description}</p>
+    </section>
+
+    <section class="features">
+      <ProductArt color={item.featureColor} image={item.image} />
+      <div class="block">
+        <h2 class="h2 cap">Key Features</h2>
+        <ul class="body-lg">{item.features.map((f) => <li>{f}</li>)}</ul>
+      </div>
+    </section>
+
+    <p class="body-lg">Every Box of The Juice it Out Ideas Journal comes with a copy of the <strong><em>Pocket Buddy</em></strong> to help you quickly capture your ideas anytime and anywhere. Get started with your ideas already, the world can’t wait to have them.</p>
+
+    <div>
+      {orderable
+        ? <a class="btn" href={`/journal/checkout?product=${item.slug}`}>Order Now</a>
+        : <span class="btn is-disabled" aria-disabled="true">{soldOut ? 'Sold Out' : 'Coming Soon'}</span>}
+    </div>
+  </div>
+</Base>
+<style>
+  .body { position: relative; display: grid; gap: clamp(40px, 6vw, 64px); padding-top: clamp(48px, 7vw, 74px); }
+  .block { display: grid; gap: 17px; position: relative; z-index: 1; }
+  .cap { text-transform: capitalize; }
+  .features { display: grid; grid-template-columns: 505fr 454fr; gap: clamp(24px, 6.8vw, 68px); align-items: center; position: relative; z-index: 1; }
+  ul.body-lg { margin: 0; padding-left: 30px; }
+  @media (max-width: 760px) { .features { grid-template-columns: 1fr; } }
+</style>

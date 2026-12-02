@@ -1,0 +1,23 @@
+---
+import Base from '../../layouts/Base.astro';
+import { env } from '../../lib/env';
+import { getPublishedPost } from '../../lib/db';
+import { renderMarkdown } from '../../lib/markdown';
+
+const post = await getPublishedPost(env.DB, Astro.params.slug ?? '');
+if (!post) return Astro.rewrite('/404');
+const html = renderMarkdown(post.body_md);
+const date = post.published_at
+  ? new Date(post.published_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric' })
+  : '';
+const cover = post.cover_key ? `/media/${post.cover_key}` : undefined;
+---
+<Base title={post.title} description={post.excerpt} image={cover}>
+  <article class="container narrow page">
+    <p class="muted">{date} · {post.author}</p>
+    <h1>{post.title}</h1>
+    {cover && <img class="cover" src={cover} alt="" />}
+    <div class="prose" set:html={html} />
+  </article>
+</Base>
+<style>.cover { border-radius: var(--radius); margin: 24px 0; width: 100%; }</style>
