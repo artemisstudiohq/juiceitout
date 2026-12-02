@@ -1,5 +1,6 @@
 import PostalMime from 'postal-mime';
 import { safeEqual } from './auth';
+import { sendOrderReceived } from './email/mailer';
 import { parseSaleEmail, parseSelarSale, recordSelarSale } from './selar';
 
 /** Handles one email sent to the sales address. Returns what happened, for logs. */
@@ -15,5 +16,9 @@ export async function handleSaleEmail(raw: ArrayBuffer | ReadableStream, db: D1D
     .run();
   if (!sale) return 'rejected: missing order_id or email';
   const id = await recordSelarSale(db, sale);
+  if (typeof id === 'number') {
+    // Same "we've received your order" email as a website checkout. A failed send never loses the sale.
+    await sendOrderReceived(db, id).catch((e) => console.error('order email failed', e));
+  }
   return id === 'other-product' ? 'ignored: other product' : id === null ? 'duplicate' : `saved order ${id}`;
 }

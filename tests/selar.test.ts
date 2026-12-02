@@ -15,6 +15,9 @@ describe('selar sales', () => {
     expect(parseSelarSale({ email: 'a@b.co' })).toBeNull();
     expect(parseSelarSale({ order_id: '1', email: 'nope' })).toBeNull();
   });
+  it('uses the code from a Selar receipt link as the reference', () => {
+    expect(parseSelarSale({ order_id: 'https://selar.com/receipt/SULYVRQKKW?products=fj932q', email: 'a@b.co' })?.reference).toBe('SELAR-SULYVRQKKW');
+  });
   it('falls back to quantity 1', () => {
     expect(parseSelarSale({ order_id: '1', email: 'a@b.co', quantity: '-3' })?.quantity).toBe(1);
   });

@@ -36,7 +36,8 @@ export function parseSelarSale(o: Record<string, unknown>): SelarSale | null {
   if (!reference || !/^[^@\s]+@[^@\s]+$/.test(email)) return null;
   const qty = Math.trunc(Number(pick(o, 'quantity', 'qty') || 1));
   return {
-    reference: `SELAR-${reference.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`,
+    // A Selar receipt link (https://selar.com/receipt/ABC123...) becomes just its code, so order numbers stay short.
+    reference: `SELAR-${(reference.match(/receipt\/([A-Za-z0-9]+)/)?.[1] ?? reference).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)}`,
     product: pick(o, 'product_slug', 'product', 'product_name', 'item'),
     quantity: qty > 0 && qty <= 100 ? qty : 1,
     totalKobo: nairaToKobo(pick(o, 'amount', 'total', 'price')),
