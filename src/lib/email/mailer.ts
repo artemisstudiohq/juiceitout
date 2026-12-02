@@ -5,7 +5,7 @@
  */
 import { env } from '../env';
 import { renderEmail, renderText, type EmailContent } from './template';
-import { WELCOME, orderDeliveredEmail, orderReceivedEmail, type OrderForEmail } from './presets';
+import { WELCOME, newPostEmail, orderDeliveredEmail, orderReceivedEmail, type OrderForEmail } from './presets';
 import { sendBatch, sendEmail, type EmailConfig, type OutgoingEmail } from './send';
 
 const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
@@ -111,13 +111,12 @@ export interface CampaignRow {
   created_at: string; updated_at: string | null;
 }
 
+const BUYER_EMAILS = "SELECT lower(customer_email) FROM orders WHERE status IN ('paid','fulfilled')";
+
 export const AUDIENCES: Record<string, { label: string; where: string }> = {
-  all: { label: 'Everyone on the list', where: '1 = 1' },
-  newsletter: { label: 'People who signed up on the website', where: "s.source = 'newsletter'" },
-  buyers: {
-    label: 'People who have bought something',
-    where: "s.email IN (SELECT customer_email FROM orders WHERE status IN ('paid','fulfilled'))",
-  },
+  all: { label: 'Everyone (subscribers and buyers)', where: '1 = 1' },
+  newsletter: { label: 'Subscribers who haven’t bought yet', where: `s.email NOT IN (${BUYER_EMAILS})` },
+  buyers: { label: 'People who have bought', where: `s.email IN (${BUYER_EMAILS})` },
 };
 
 export async function audienceCount(db: D1Database, audience: string): Promise<number> {
@@ -190,6 +189,7 @@ export async function sendCampaignBatch(db: D1Database, id: number): Promise<num
 
 /** Cron: start scheduled campaigns that are due, retry stuck batches, and send up to `maxBatches` batches. */
 export async function processEmailQueue(db: D1Database, maxBatches = 5): Promise<void> {
+  await announceNewPosts(db);
   const due = (await db.prepare(`SELECT id FROM campaigns WHERE status = 'scheduled' AND scheduled_at <= ${NOW}`).all<{ id: number }>()).results;
   for (const d of due) await startCampaign(db, d.id);
   await db.prepare(
@@ -204,4 +204,33 @@ export async function processEmailQueue(db: D1Database, maxBatches = 5): Promise
       if ((await sendCampaignBatch(db, s.id)) === 0) break;
     }
   }
+}
+
+/**
+ * New blog posts: once a post is live (published now, or its scheduled time has passed) and
+ * "email subscribers" is ticked, create a campaign to everyone with the post's title, excerpt,
+ * thumbnail and a link, and start sending it. Each post is announced at most once.
+ */
+export async function announceNewPosts(db: D1Database): Promise<number> {
+  const due = (await db.prepare(
+    `SELECT id, slug, title, excerpt, cover_key, banner_key FROM posts
+     WHERE status = 'published' AND published_at <= ${NOW} AND email_subscribers = 1 AND emailed_at IS NULL LIMIT 3`,
+  ).all<{ id: number; slug: string; title: string; excerpt: string; cover_key: string | null; banner_key: string | null }>()).results;
+  let started = 0;
+  for (const p of due) {
+    const claimed = await db.prepare(`UPDATE posts SET emailed_at = ${NOW} WHERE id = ? AND emailed_at IS NULL`).bind(p.id).run();
+    if (!claimed.meta.changes) continue;
+    const m = newPostEmail(p);
+    const row = await db.prepare(
+      `INSERT INTO campaigns (subject, preheader, content_json, audience, status, updated_at) VALUES (?, ?, ?, 'all', 'draft', ${NOW}) RETURNING id`,
+    ).bind(m.subject, m.preheader, JSON.stringify(m.content)).first<{ id: number }>();
+    if (!row) continue;
+    if ((await audienceCount(db, 'all')) === 0) {
+      await db.prepare(`UPDATE campaigns SET status = 'sent', sent_at = ${NOW}, error = 'Nobody on the list yet.' WHERE id = ?`).bind(row.id).run();
+      continue;
+    }
+    await startCampaign(db, row.id);
+    started++;
+  }
+  return started;
 }

@@ -177,3 +177,21 @@ export function orderDeliveredEmail(o: OrderForEmail) {
     } satisfies EmailContent,
   };
 }
+
+/** Sent to everyone when a blog post goes live (see announceNewPosts). */
+export function newPostEmail(p: { slug: string; title: string; excerpt: string; cover_key: string | null; banner_key: string | null }) {
+  const img = p.cover_key || p.banner_key;
+  return {
+    subject: `New on the blog: ${p.title}`,
+    preheader: p.excerpt || 'A new post is up on the Juice It Out blog.',
+    content: {
+      theme: 'lime', headline: p.title, subheadline: 'New on the blog',
+      image: img ? 'upload' : 'collection', ...(img ? { imageUrl: `/media/${img}` } : {}),
+      greeting: 'Hey {name},',
+      body: `We just published a new post on the blog.${p.excerpt ? `\n\n${p.excerpt}` : ''}`,
+      band: null,
+      closing: 'Grab a cup of something nice and give it a read.',
+      button: { text: 'Read the post', url: `/blog/${p.slug}` }, signoff: SIGNOFF,
+    } satisfies EmailContent,
+  };
+}

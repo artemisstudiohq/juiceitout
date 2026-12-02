@@ -20,7 +20,7 @@ const listStmt = env.DB.prepare(
 );
 const rows = (await (q ? listStmt.bind(like) : listStmt).all<{ email: string; name: string; source: string; status: string; created_at: string }>()).results;
 const pages = Math.max(1, Math.ceil(total / PER_PAGE));
-const src: Record<string, string> = { newsletter: 'Footer sign-up', checkout: 'At checkout', import: 'Imported' };
+const src: Record<string, string> = { newsletter: 'Footer sign-up', checkout: 'At checkout', selar: 'Bought on Selar', import: 'Imported' };
 const pageLink = (p: number) => `/admin/subscribers?${new URLSearchParams({ ...(q ? { q } : {}), page: String(p) })}`;
 ---
 <Admin title="Subscribers" active="subscribers">
