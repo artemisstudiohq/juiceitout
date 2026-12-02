@@ -19,7 +19,7 @@ import { catalogue } from '../../data/products';
       {catalogue.map((p, i) => (
         <article class="item">
           <a href={`/products/${p.slug}`} aria-label={p.name} tabindex="-1">
-            <ProductArt color={p.cardColor} image={p.image} comingSoon={p.comingSoon} eager={i === 0} />
+            <ProductArt color={p.cardColor} image={p.image} comingSoon={p.comingSoon && !p.showArtWhileSoon} eager={i === 0} />
           </a>
           <div class="info">
             <h2 class="h2 name">{p.name}</h2>
