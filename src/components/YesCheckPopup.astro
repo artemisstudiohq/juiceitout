@@ -1,0 +1,117 @@
+---
+/**
+ * The Yes Check sign-up as a pop-up. Shown a few seconds after a page opens, at most
+ * twice a day per browser (src/lib/popup-limit.ts). Text and on/off: /admin/yes-check/page.
+ */
+import { env } from '../lib/env';
+import { getPageText } from '../lib/yes-check';
+import { YES_CHECK_PAGE } from '../data/yes-check';
+
+const t = await getPageText(env.DB).catch(() => YES_CHECK_PAGE);
+const path = Astro.url.pathname;
+// Not on the sign-up page itself, or while someone is paying or unsubscribing.
+const skip = ['/yes-check', '/unsubscribe', '/journal/checkout', '/journal/thank-you'].some((p) => path.startsWith(p));
+const signedUp = path.startsWith('/yes-check') && Astro.url.searchParams.get('sent') === '1';
+---
+{signedUp && <span data-yes-signed-up hidden></span>}
+{t.popupOn && !skip && (
+  <dialog class="yes-popup" data-yes-popup aria-labelledby="yp-title">
+    <button class="close" type="button" data-close aria-label="Close">×</button>
+    <img src="/email/yes-check.png" alt="" width="1000" height="620" loading="lazy" />
+    <div class="body">
+      <form method="post" action="/api/yes-check">
+        <h2 id="yp-title">{t.popupHeading}</h2>
+        <p>{t.popupText}</p>
+        <p class="alert" role="alert" data-error hidden></p>
+        <div class="field"><label for="yp-name">First name</label><input id="yp-name" name="name" autocomplete="given-name" maxlength="80" required /></div>
+        <div class="field"><label for="yp-email">Email</label><input id="yp-email" name="email" type="email" autocomplete="email" maxlength="200" required /></div>
+        <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+        <button class="btn" type="submit">{t.button}</button>
+        <p class="note">{t.formNote}</p>
+      </form>
+      <div data-thanks tabindex="-1" hidden>
+        <h2>{t.thanksHeading}</h2>
+        <p>{t.thanksText}</p>
+        <button class="btn" type="button" data-close>Close</button>
+      </div>
+    </div>
+  </dialog>
+)}
+<script>
+  import { afterShowing, canShow, readState, type PopupState } from '../lib/popup-limit';
+
+  const KEY = 'jio-yes-check';
+  const DELAY = 3000;
+  const load = () => readState(localStorage.getItem(KEY));
+  const save = (s: PopupState) => localStorage.setItem(KEY, JSON.stringify(s));
+  const signedUp = () => { try { save({ ...load(), done: true }); } catch { /* storage is off */ } };
+
+  if (document.querySelector('[data-yes-signed-up]')) signedUp();
+
+  const box = document.querySelector<HTMLDialogElement>('[data-yes-popup]');
+  if (box) {
+    const form = box.querySelector('form')!;
+    const error = box.querySelector<HTMLElement>('[data-error]')!;
+    const thanks = box.querySelector<HTMLElement>('[data-thanks]')!;
+    const button = form.querySelector<HTMLButtonElement>('button[type=submit]')!;
+
+    const open = () => {
+      // Don't interrupt someone who is filling in another form or has the tab in the background.
+      if (document.hidden || document.activeElement?.matches('input, textarea, select')) return void setTimeout(open, DELAY);
+      try {
+        const s = load(), now = new Date();
+        if (!canShow(s, now)) return;
+        save(afterShowing(s, now)); // If this can't be remembered, don't show it at all.
+      } catch { return; }
+      box.showModal();
+    };
+    setTimeout(open, DELAY);
+
+    box.addEventListener('click', (e) => {
+      if (e.target === box || (e.target as Element).closest('[data-close]')) box.close();
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      error.hidden = true;
+      button.disabled = true;
+      try {
+        // The form handler redirects to /yes-check?sent=1, or ?error=name|email.
+        const res = await fetch(form.action, { method: 'POST', body: new FormData(form) });
+        const result = new URL(res.url).searchParams;
+        if (res.ok && result.has('sent')) {
+          signedUp();
+          form.hidden = true;
+          thanks.hidden = false;
+          thanks.focus();
+          return;
+        }
+        error.textContent = result.get('error') === 'email' ? 'That email doesn’t look right. Please check it and try again.'
+          : result.get('error') === 'name' ? 'Please add your first name.' : 'Something went wrong. Please try again.';
+      } catch {
+        error.textContent = 'We couldn’t reach the site. Check your connection and try again.';
+      }
+      error.hidden = false;
+      button.disabled = false;
+    });
+  }
+</script>
+<style>
+  .yes-popup {
+    width: min(460px, 100% - 32px); max-height: calc(100dvh - 32px); padding: 0; overflow: auto; overscroll-behavior: contain;
+    border: var(--border); border-radius: 20px; background: var(--citron); color: #000; box-shadow: 8px 8px 0 #000;
+  }
+  .yes-popup::backdrop { background: rgba(0, 0, 0, .6); }
+  .yes-popup > img { width: 100%; height: clamp(110px, 22dvh, 190px); object-fit: cover; object-position: 50% 12%; border-bottom: var(--border); }
+  .close {
+    position: absolute; top: 10px; right: 10px; z-index: 1; width: 44px; height: 44px; padding: 0; cursor: pointer;
+    border: var(--border); border-radius: 12px; background: #fff; color: #000; font: 700 26px/1 var(--font-ui);
+  }
+  .body { padding: 20px clamp(18px, 5vw, 28px) 22px; }
+  .body h2 { font-size: clamp(24px, 6vw, 29px); margin-bottom: 8px; }
+  .body h2 + p { margin-bottom: 14px; line-height: 1.5; }
+  .field { margin-bottom: 12px; }
+  .btn { width: 100%; margin-top: 4px; }
+  .note { font-size: 14px; line-height: 1.45; margin-top: 12px; }
+  .hp { position: absolute; left: -9999px; }
+  [data-thanks]:focus { outline: 0; }
+</style>

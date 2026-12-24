@@ -21,6 +21,7 @@ const GROUPS: { title: string; fields: Field[] }[] = [
     { key: 'questionsHeading', label: 'Questions heading' }, { key: 'questions', label: 'Questions', rows: 6, hint: 'One per line.' },
     { key: 'decisionsHeading', label: 'Decisions heading' }, { key: 'decisions', label: 'Decisions', rows: 5, hint: 'One per line.' },
   ] },
+  { title: 'Pop-up', fields: [{ key: 'popupHeading', label: 'Heading' }, { key: 'popupText', label: 'Text', rows: 2, hint: 'The button, newsletter line and thank-you message are the same as on the page.' }] },
   { title: 'Section on the homepage', fields: [{ key: 'homeHeading', label: 'Heading' }, { key: 'homeText', label: 'Text', rows: 3 }, { key: 'homeButton', label: 'Button' }] },
 ];
 const here = '/admin/yes-check/page';
@@ -31,7 +32,7 @@ if (Astro.request.method === 'POST') {
     await resetContent(env.DB, PAGE_KEY);
     return Astro.redirect(`${here}?ok=reset`, 303);
   }
-  const next: Record<string, string | string[]> = {};
+  const next: Record<string, string | string[] | boolean> = { popupOn: form.get('popupOn') === 'on' };
   for (const { key } of GROUPS.flatMap((g) => g.fields)) {
     const v = str(form, key, 3000).replace(/\r\n/g, '\n');
     // An emptied box goes back to the original text; an emptied list hides that section.
@@ -44,7 +45,7 @@ if (Astro.request.method === 'POST') {
 const t = await getPageText(env.DB);
 const val = (k: keyof YesCheckPage) => (Array.isArray(t[k]) ? (t[k] as string[]).join('\n') : (t[k] as string));
 ---
-<Admin title="Yes Check page text" active="yes-check">
+<Admin title="Yes Check page and pop-up" active="yes-check">
   <div slot="actions" class="actions">
     <a class="abtn light" href="/admin/yes-check">← Yes Check</a>
     <a class="abtn light" href="/yes-check" target="_blank" rel="noopener">View page ↗</a>
@@ -53,6 +54,12 @@ const val = (k: keyof YesCheckPage) => (Array.isArray(t[k]) ? (t[k] as string[])
     {GROUPS.map((g) => (
       <section class="panel">
         <h2>{g.title}</h2>
+        {g.title === 'Pop-up' && (
+          <div class="field">
+            <label class="check"><input type="checkbox" name="popupOn" checked={t.popupOn} /> Show the pop-up on the website</label>
+            <p class="hint">Each visitor sees it at most twice a day, at least four hours apart, and not again once they’ve signed up.</p>
+          </div>
+        )}
         {g.fields.map((f) => (
           <div class="field">
             <label for={f.key}>{f.label}</label>
