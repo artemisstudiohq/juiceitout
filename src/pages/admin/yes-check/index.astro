@@ -1,0 +1,77 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { env } from '../../../lib/env';
+import { fmtDate } from '../../../lib/admin';
+
+const PER_PAGE = 50;
+const db = env.DB;
+const FILTERS: Record<string, { label: string; where: string }> = {
+  all: { label: 'Everyone', where: '1 = 1' },
+  opened: { label: 'Downloaded', where: 'y.download_count > 0' },
+  waiting: { label: 'Not downloaded yet', where: 'y.download_count = 0' },
+};
+const show = Astro.url.searchParams.get('show') ?? 'all';
+const key = show in FILTERS ? show : 'all';
+const page = Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1);
+const c = await db.prepare(
+  `SELECT COUNT(*) AS signups, SUM(download_count > 0) AS people, SUM(download_count) AS downloads,
+     SUM(created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-7 days')) AS week FROM yes_check_signups`,
+).first<{ signups: number; people: number | null; downloads: number | null; week: number | null }>();
+const signups = c?.signups ?? 0, people = c?.people ?? 0;
+const total = (await db.prepare(`SELECT COUNT(*) AS n FROM yes_check_signups y WHERE ${FILTERS[key].where}`).first<{ n: number }>())?.n ?? 0;
+const pages = Math.max(1, Math.ceil(total / PER_PAGE));
+const rows = (await db.prepare(
+  `SELECT y.*, s.status FROM yes_check_signups y LEFT JOIN subscribers s ON s.email = y.email
+   WHERE ${FILTERS[key].where} ORDER BY y.created_at DESC LIMIT ${PER_PAGE} OFFSET ${(page - 1) * PER_PAGE}`,
+).all<{ email: string; name: string; created_at: string; email_sent_at: string | null; first_download_at: string | null; download_count: number; status: string | null }>()).results;
+const link = (s: string, p = 1) => `/admin/yes-check?${new URLSearchParams({ ...(s !== 'all' ? { show: s } : {}), ...(p > 1 ? { page: String(p) } : {}) })}`;
+---
+<Admin title="Yes Check" active="yes-check">
+  <div slot="actions" class="actions">
+    <a class="abtn" href="/admin/yes-check/email">Edit welcome email</a>
+    <a class="abtn" href="/admin/yes-check/page">Edit page text</a>
+    <a class="abtn light" href="/admin/yes-check.csv">Download CSV</a>
+  </div>
+  <div class="grid stats">
+    <div class="stat"><b>{signups}</b><span>Sign-ups</span></div>
+    <div class="stat"><b>{people}</b><span>People who downloaded{signups ? ` (${Math.round((people / signups) * 100)}%)` : ''}</span></div>
+    <div class="stat"><b>{c?.downloads ?? 0}</b><span>Downloads in total</span></div>
+    <div class="stat"><b>{c?.week ?? 0}</b><span>Sign-ups in the last 7 days</span></div>
+  </div>
+  <p class="small muted explain">A download is counted when someone opens the workbook from their email. Everyone here also joins your <a href="/admin/subscribers">subscribers</a>.</p>
+  <nav class="tabs" aria-label="Show">
+    {Object.entries(FILTERS).map(([k, f]) => <a href={link(k)} aria-current={key === k ? 'page' : undefined}>{f.label}</a>)}
+  </nav>
+  <section class="panel">
+    {rows.length === 0 ? <p class="empty">{signups ? 'Nobody here.' : 'No sign-ups yet. They’ll show up here as soon as someone uses the form.'}</p> : (
+      <div class="table-wrap">
+        <table class="list">
+          <thead><tr><th>Name</th><th>Email</th><th>Signed up</th><th>Workbook email</th><th>Downloaded</th><th>Newsletter</th></tr></thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr>
+                <td><b>{r.name}</b></td>
+                <td>{r.email}</td>
+                <td class="small">{fmtDate(r.created_at)}</td>
+                <td><span class={`pill ${r.email_sent_at ? 'green' : 'orange'}`}>{r.email_sent_at ? 'Sent' : 'Not sent yet'}</span></td>
+                <td class="small">{r.download_count ? `${fmtDate(r.first_download_at)}${r.download_count > 1 ? ` (${r.download_count} times)` : ''}` : 'Not yet'}</td>
+                <td><span class={`pill ${r.status === 'subscribed' ? 'green' : 'grey'}`}>{r.status === 'subscribed' ? 'Subscribed' : 'Unsubscribed'}</span></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )}
+    {pages > 1 && (
+      <nav class="pager" aria-label="Pages">
+        {page > 1 && <a class="abtn light sm" href={link(key, page - 1)}>← Newer</a>}
+        <span class="small muted">Page {page} of {pages}</span>
+        {page < pages && <a class="abtn light sm" href={link(key, page + 1)}>Older →</a>}
+      </nav>
+    )}
+  </section>
+</Admin>
+<style>
+  .explain { margin: 14px 0 20px; }
+  .pager { display: flex; justify-content: center; align-items: center; gap: 12px; margin-top: 16px; }
+</style>

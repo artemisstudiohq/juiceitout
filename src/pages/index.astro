@@ -4,10 +4,13 @@ import Header from '../components/Header.astro';
 import Carousel from '../components/Carousel.astro';
 import BlogCard from '../components/BlogCard.astro';
 import { env } from '../lib/env';
+import { getPageText } from '../lib/yes-check';
+import { YES_CHECK_PAGE } from '../data/yes-check';
 import { listPublishedPosts, listVisibleTestimonials } from '../lib/db';
 
 // Latest three published posts; new posts push older ones off automatically.
 const latestPosts = await listPublishedPosts(env.DB, 3).catch(() => []);
+const yesCheck = await getPageText(env.DB).catch(() => YES_CHECK_PAGE);
 const postTints = ['var(--sky)', 'var(--citron)', 'var(--blush)'];
 
 const benefits = [
@@ -114,6 +117,19 @@ const faqs = [
         <h2 class="h2">Where Inspiration Meets Structure.</h2>
         <p class="body-lg">This isn’t just a journal—it’s the canvas where your boldest ideas take shape. Designed to bring order to your creativity, it provides the clarity you need without dimming the spark that drives you. Every page invites you to think deeply, while gentle prompts guide your thoughts into actionable brilliance.<br />Let your ideas flow freely, knowing there’s a space that holds them with intention and purpose.</p>
       </div>
+    </div>
+  </section>
+
+  <!-- The Yes Check (free workbook) -->
+  <section class="section yes-sec">
+    <div class="container yes-card outlined">
+      <div class="yes-copy">
+        <p class="eyebrow">Free Workbook</p>
+        <h2 class="h2">{yesCheck.homeHeading}</h2>
+        <p class="body-lg">{yesCheck.homeText}</p>
+        <a class="btn" href="/yes-check">{yesCheck.homeButton}</a>
+      </div>
+      <img src="/images/yes-check-pages.webp" alt="Pages from The Yes Check workbook" width="1000" height="860" loading="lazy" />
     </div>
   </section>
 
@@ -327,6 +343,12 @@ const faqs = [
 
   .two-col { display: grid; grid-template-columns: 510fr 500fr; gap: clamp(32px, 3.5vw, 40px); align-items: start; }
   @media (max-width: 800px) { .two-col { grid-template-columns: 1fr; } }
+
+  /* ---------- The Yes Check ---------- */
+  .yes-card { background: var(--pink); border-radius: clamp(20px, 3.8vw, 39px); display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(20px, 3vw, 40px); align-items: center; padding: clamp(28px, 4.5vw, 56px); }
+  .yes-copy { display: grid; justify-items: start; gap: clamp(12px, 1.6vw, 20px); }
+  .yes-copy .eyebrow, .yes-copy .body-lg { color: #000; }
+  @media (max-width: 760px) { .yes-card { grid-template-columns: 1fr; } .yes-card > img { width: min(100%, 320px); justify-self: center; } }
 
   .wide-img { width: 100%; aspect-ratio: 1030 / 419; object-fit: cover; border: 6.5px solid #000; border-radius: 16px; }
   .round-img { width: 100%; aspect-ratio: 1034 / 417; object-fit: cover; border-radius: clamp(20px, 3.8vw, 39px); }

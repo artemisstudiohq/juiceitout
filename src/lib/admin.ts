@@ -53,6 +53,7 @@ const FLASH: Record<string, string> = {
   saved: 'Saved.',
   shipped: 'Marked as shipped.',
   status: 'Order status updated.',
+  reset: 'The original text is back.',
   published: 'Published. It is live on the site now.',
   scheduled: 'Scheduled. It goes live at the time you set.',
   draft: 'Saved as a draft. It is not on the site.',

@@ -1,0 +1,83 @@
+---
+import Base from '../../layouts/Base.astro';
+import PageBanner from '../../components/PageBanner.astro';
+import { env } from '../../lib/env';
+import { getPageText } from '../../lib/yes-check';
+import { YES_CHECK_PAGE } from '../../data/yes-check';
+
+const t = await getPageText(env.DB).catch(() => YES_CHECK_PAGE);
+const sent = Astro.url.searchParams.get('sent') === '1';
+const error = { name: 'Please add your first name.', email: 'That email doesn’t look right. Please check it and try again.' }[Astro.url.searchParams.get('error') ?? ''];
+const paragraphs = (s: string) => s.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
+const tints = ['var(--sky)', 'var(--citron)', 'var(--blush)', 'var(--peach)', 'var(--lilac)', 'var(--mint)'];
+---
+<Base title={t.title} description={`${t.tagline} ${t.homeText}`} image="/email/yes-check.png">
+  <PageBanner title={t.title} tagline={t.tagline} color="var(--pink)" art="workbook" />
+
+  <div class="container body">
+    <section class="lead">
+      <div class="intro">
+        <h2 class="h2">{t.introHeading}</h2>
+        {paragraphs(t.intro).map((p) => <p class="body-lg">{p}</p>)}
+      </div>
+
+      <div class="get outlined" id="get">
+        {sent ? (
+          <div role="status">
+            <h2>{t.thanksHeading}</h2>
+            {paragraphs(t.thanksText).map((p) => <p>{p}</p>)}
+            <p><a href="/yes-check#get">Used the wrong email? Sign up again</a></p>
+          </div>
+        ) : (
+          <form method="post" action="/api/yes-check">
+            <h2>{t.formHeading}</h2>
+            {error && <p class="alert" role="alert">{error}</p>}
+            <div class="field"><label for="yc-name">First name</label><input id="yc-name" name="name" autocomplete="given-name" maxlength="80" required /></div>
+            <div class="field"><label for="yc-email">Email</label><input id="yc-email" name="email" type="email" autocomplete="email" maxlength="200" required /></div>
+            <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+            <button class="btn" type="submit">{t.button}</button>
+            <p class="note">{t.formNote}</p>
+          </form>
+        )}
+      </div>
+    </section>
+
+    {t.questions.length > 0 && (
+      <section class="block">
+        <h2 class="h2">{t.questionsHeading}</h2>
+        <ol class="questions">
+          {t.questions.map((q, i) => <li class="outlined" style={`background:${tints[i % tints.length]}`}><span aria-hidden="true">{i + 1}</span><p>{q}</p></li>)}
+        </ol>
+      </section>
+    )}
+
+    {t.decisions.length > 0 && (
+      <section class="block">
+        <h2 class="h2">{t.decisionsHeading}</h2>
+        <ul class="decisions">{t.decisions.map((d) => <li>{d}</li>)}</ul>
+        {!sent && <a class="btn" href="#get">{t.formHeading}</a>}
+      </section>
+    )}
+  </div>
+</Base>
+<style>
+  .body { display: grid; gap: clamp(56px, 7vw, 88px); padding-top: clamp(36px, 5vw, 56px); }
+  .lead { display: grid; grid-template-columns: 1.1fr 1fr; gap: clamp(28px, 5vw, 64px); align-items: start; }
+  .intro { display: grid; gap: 17px; }
+  .get { background: var(--citron); border-radius: 20px; padding: clamp(22px, 3vw, 34px); scroll-margin-top: 24px; color: #000; }
+  .get h2 { font-size: clamp(26px, 3vw, 32px); margin-bottom: 16px; }
+  .get p + p { margin-top: 12px; }
+  .get a { font-weight: 700; }
+  .get .btn { width: 100%; margin-top: 4px; }
+  .note { font-size: 15px; margin-top: 14px; }
+  .hp { position: absolute; left: -9999px; }
+  .block { display: grid; gap: clamp(20px, 3vw, 32px); }
+  .block .btn { justify-self: start; }
+  .questions { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
+  .questions li { display: flex; align-items: center; gap: clamp(16px, 3vw, 32px); padding: clamp(14px, 2vw, 20px) clamp(18px, 3vw, 32px); color: #000; }
+  .questions span { font: 400 clamp(44px, 6vw, 64px)/1 var(--font-display); flex: none; width: .5em; }
+  .questions p { font-size: clamp(18px, 2vw, 23px); line-height: 1.35; font-weight: 700; }
+  .decisions { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
+  .decisions li { border: var(--border); border-radius: 14px; padding: 10px 20px; font-weight: 700; font-size: clamp(18px, 2vw, 22px); color: #000; background: #fff; }
+  @media (max-width: 800px) { .lead { grid-template-columns: 1fr; } }
+</style>

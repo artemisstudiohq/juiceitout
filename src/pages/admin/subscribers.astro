@@ -71,7 +71,7 @@ const listStmt = env.DB.prepare(
 );
 const rows = (await (q ? listStmt.bind(like) : listStmt).all<{ email: string; name: string; source: string; status: string; created_at: string; is_buyer: number; buyer: number; has_order: number }>()).results;
 const pages = Math.max(1, Math.ceil(total / PER_PAGE));
-const src: Record<string, string> = { newsletter: 'Footer sign-up', checkout: 'At checkout', selar: 'Bought on Selar', manual: 'Added by you', import: 'Imported' };
+const src: Record<string, string> = { newsletter: 'Footer sign-up', 'yes-check': 'Yes Check page', checkout: 'At checkout', selar: 'Bought on Selar', manual: 'Added by you', import: 'Imported' };
 const pageLink = (p: number) => `/admin/subscribers?${new URLSearchParams({ ...(q ? { q } : {}), ...(type !== 'all' ? { type } : {}), page: String(p) })}`;
 const typeLink = (t: string) => `/admin/subscribers?${new URLSearchParams({ ...(q ? { q } : {}), ...(t !== 'all' ? { type: t } : {}) })}`;
 ---

@@ -9,7 +9,7 @@ interface Props {
   tagline: string;
   color: string;
   taglineColor?: string;
-  art: 'cover' | 'journal' | 'pocket';
+  art: 'cover' | 'journal' | 'pocket' | 'workbook';
   price?: string;
   decor?: 'star' | 'blob';
 }
@@ -25,6 +25,7 @@ const { title, tagline, color, taglineColor = '#000', art, price, decor = 'star'
       {art === 'cover' && <img src="/images/hero-book.webp" alt="" width="309" height="438" />}
       {art === 'journal' && <img src="/images/jio-book.webp" alt="" width="1100" height="943" />}
       {art === 'pocket' && <img src="/images/pocket-buddy.webp" alt="" width="1200" height="1172" />}
+      {art === 'workbook' && <img src="/images/yes-check-pages.webp" alt="" width="1000" height="860" />}
     </div>
     <img class="wave" src="/images/wave-banner.svg" alt="" aria-hidden="true" />
     {price && <p class="price">{price}</p>}
@@ -51,6 +52,7 @@ const { title, tagline, color, taglineColor = '#000', art, price, decor = 'star'
   }
   .art-journal img { left: 45%; top: 17px; width: 49%; height: auto; }
   .art-pocket img { left: 41%; top: -26%; width: 72%; height: auto; }
+  .art-workbook img { left: 42%; top: 18px; width: 60%; height: auto; }
   .wave { position: absolute; z-index: 3; left: 50%; bottom: -6px; transform: translateX(-50%); width: 139%; max-width: none; height: 87px; }
   .price {
     position: absolute; z-index: 4; right: clamp(20px, 5vw, 66px); bottom: 86px;
@@ -68,6 +70,7 @@ const { title, tagline, color, taglineColor = '#000', art, price, decor = 'star'
     .art-cover img { left: 50%; transform: translateX(-50%); top: 0; width: 220px; height: 320px; border-width: 10px; }
     .art-journal img { left: 50%; transform: translateX(-50%); top: 0; width: 330px; }
     .art-pocket img { left: 8%; top: -20px; width: 420px; }
+    .art-workbook img { left: 50%; transform: translateX(-50%); top: 0; width: 400px; max-width: none; }
     .wave { height: 50px; bottom: -4px; }
     .price { right: 16px; bottom: 56px; padding: 10px 18px; border-width: 3px; }
     .star, .blob { width: 90px; right: -12px; top: auto; bottom: -40px; }

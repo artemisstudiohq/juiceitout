@@ -3,6 +3,8 @@ import { env as cfEnv } from 'cloudflare:workers';
 export interface Env {
   DB: D1Database;
   MEDIA: R2Bucket;
+  /** Static files from public/ (added by the Astro Cloudflare adapter). */
+  ASSETS: Fetcher;
   SITE_URL: string;
   PAYSTACK_PUBLIC_KEY: string;
   PAYSTACK_SECRET_KEY: string;
