@@ -88,9 +88,10 @@ responsive CSS). Images exported from Figma live in `public/images/`.
 | `/journal` | Short link to `/products/ideas-journal` |
 | `/journal/checkout?product=<slug>` | Paystack checkout for any active product |
 | `/blog`, `/blog/<slug>` | Blog |
+| `/yes-check` | Yes Check sign-up; emails each person a personal link to the workbook (`public/files/`), counted in `/admin/yes-check` |
 
 Catalogue copy lives in `src/data/products.ts`. Prices for products on sale come
-from the `products` table (Ideas Journal ₦25,000, Pocket Buddy ₦3,500); Echoes &
+from the `products` table (Ideas Journal ₦30,000, Pocket Buddy ₦3,500); Echoes &
 Light and The Soul Dump show "Coming Soon" with the design's prices.
 
 ## Local development

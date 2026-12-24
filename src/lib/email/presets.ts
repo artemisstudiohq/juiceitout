@@ -118,6 +118,20 @@ export const WELCOME = {
   } satisfies EmailContent,
 };
 
+/** Sent when someone signs up on /yes-check. Starting text: it can be edited at /admin/yes-check/email. */
+export const YES_CHECK_EMAIL = {
+  subject: 'Your Yes Check workbook is here',
+  preheader: 'Pick one idea and take it through five honest questions.',
+  content: {
+    theme: 'lime', headline: 'The Yes Check is yours', subheadline: 'Not every idea deserves your yes.', image: 'workbook',
+    greeting: 'Hey {name},',
+    body: 'Thank you for asking for The Yes Check. Your workbook is ready, and the button below opens it. You can type your answers in or print it and write by hand.\n\nStart by putting down every idea that’s asking for your attention. Then pick the one you’d be sorry never to have explored, and take only that one through the five questions. Your answers can be unfinished.\n\nWhen you reach the last page, reply to this email and tell us what you decided. We’d love to know.',
+    band: null,
+    closing: 'You’ll also hear from us once a week in the Juice It Out newsletter.',
+    button: { text: 'Open the workbook', url: '/yes-check' }, signoff: 'Take your time with it.\nThe JIO Team',
+  } as EmailContent,
+};
+
 export interface OrderForEmail {
   reference: string;
   customer_name: string;

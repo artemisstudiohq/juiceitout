@@ -5,6 +5,7 @@
  */
 import { handle } from '@astrojs/cloudflare/handler';
 import { processEmailQueue } from './lib/email/mailer';
+import { retryWorkbookEmails } from './lib/yes-check';
 import { handleSaleEmail } from './lib/selar-email';
 import type { Env } from './lib/env';
 
@@ -12,6 +13,7 @@ export default {
   fetch: handle,
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(processEmailQueue(env.DB).catch((e) => console.error('email queue failed', e)));
+    ctx.waitUntil(retryWorkbookEmails(env.DB).catch((e) => console.error('workbook emails failed', e)));
   },
   async email(message: ForwardableEmailMessage, env: Env) {
     const result = await handleSaleEmail(await new Response(message.raw).arrayBuffer(), env.DB, env.SELAR_WEBHOOK_KEY);

@@ -33,6 +33,7 @@ export const IMAGES = {
   pocket: { label: 'Pocket Buddy', file: 'pocket-buddy.png', bg: '#FFCF57', pad: true },
   box: { label: 'Gift box (photo)', file: 'box.jpg', bg: '', pad: false },
   gift: { label: 'Journals in the box (photo)', file: 'gift-box.jpg', bg: '', pad: false },
+  workbook: { label: 'The Yes Check workbook', file: 'yes-check.png', bg: '', pad: false },
   collection: { label: 'Full collection (photo)', file: 'collection.jpg', bg: '', pad: false },
 } as const;
 export type ImageKey = keyof typeof IMAGES | 'none' | 'upload';
@@ -138,7 +139,7 @@ export function renderEmail(c: EmailContent, o: RenderOptions): string {
   const sub = c.subheadline.trim()
     ? `<p style="margin:14px 0 0;font-family:${FONT};font-size:16px;line-height:1.5;color:${theme.fg};">${esc(c.subheadline).replace(/\n/g, '<br />')}</p>`
     : '';
-  const hero = imageCell(site, c.image, c.imageUrl, 'Juice It Out Ideas Journal');
+  const hero = imageCell(site, c.image, c.imageUrl, c.image === 'workbook' ? 'Pages from The Yes Check workbook' : 'Juice It Out Ideas Journal');
   const greeting = c.greeting.trim()
     ? `<p style="margin:0 0 16px;font-family:${FONT};font-size:16px;line-height:1.6;color:#111;text-align:center;">${esc(personalise(c.greeting, o.name)).replace(esc(firstName(o.name)), `<strong><em>${esc(firstName(o.name))}</em></strong>`)}</p>`
     : '';

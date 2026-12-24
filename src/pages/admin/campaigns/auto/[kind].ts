@@ -1,4 +1,6 @@
 import type { APIRoute } from 'astro';
+import { env } from '../../../../lib/env';
+import { getEmailText } from '../../../../lib/yes-check';
 import { renderEmail } from '../../../../lib/email/template';
 import { WELCOME, orderDeliveredEmail, orderReceivedEmail, type OrderForEmail } from '../../../../lib/email/presets';
 
@@ -17,14 +19,15 @@ const SAMPLE: OrderForEmail = {
   ],
 };
 
-export const GET: APIRoute = ({ params, url }) => {
+export const GET: APIRoute = async ({ params, url }) => {
   const kind = params.kind;
-  const m = kind === 'welcome' ? WELCOME : kind === 'received' ? orderReceivedEmail(SAMPLE) : kind === 'delivered' ? orderDeliveredEmail(SAMPLE) : null;
+  const m = kind === 'welcome' ? WELCOME : kind === 'yes-check' ? await getEmailText(env.DB) : kind === 'received' ? orderReceivedEmail(SAMPLE) : kind === 'delivered' ? orderDeliveredEmail(SAMPLE) : null;
+  const toList = kind === 'welcome' || kind === 'yes-check';
   if (!m) return new Response('Not found', { status: 404 });
   const html = renderEmail(m.content, {
     siteUrl: url.origin, preheader: m.preheader, name: kind === 'welcome' ? 'Juicer' : SAMPLE.customer_name,
-    unsubscribeUrl: kind === 'welcome' ? `${url.origin}/unsubscribe` : undefined,
-    reason: kind === 'welcome' ? undefined : 'You’re getting this because you ordered from Juice It Out.',
+    unsubscribeUrl: toList ? `${url.origin}/unsubscribe` : undefined,
+    reason: toList ? undefined : 'You’re getting this because you ordered from Juice It Out.',
   });
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 };

@@ -1,0 +1,104 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { env } from '../../../lib/env';
+import { str } from '../../../lib/admin';
+import { buildEmail, emailConfig, siteUrl } from '../../../lib/email/mailer';
+import { isConfigured, sendEmail } from '../../../lib/email/send';
+import { parseCampaignForm } from '../../../lib/email/form';
+import { IMAGES, THEMES } from '../../../lib/email/template';
+import { resetContent, saveContent } from '../../../lib/site-content';
+import { EMAIL_KEY, WORKBOOK_ASSET, getEmailText, withWorkbookLink } from '../../../lib/yes-check';
+
+const here = '/admin/yes-check/email';
+const me = Astro.locals.admin!;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = str(form, 'action', 20);
+  if (action === 'reset') {
+    await resetContent(env.DB, EMAIL_KEY);
+    return Astro.redirect(`${here}?ok=reset`, 303);
+  }
+  const f = parseCampaignForm(form);
+  if (!f.subject) return Astro.redirect(`${here}?err=missing-subject`, 303);
+  await saveContent(env.DB, EMAIL_KEY, { subject: f.subject, preheader: f.preheader, content: withWorkbookLink(f.content, '/yes-check') });
+  if (action !== 'test') return Astro.redirect(`${here}?ok=saved`, 303);
+  if (!isConfigured(emailConfig())) return Astro.redirect(`${here}?err=email-off`, 303);
+  const to = str(form, 'test_to', 200).toLowerCase() || me.email;
+  try {
+    // Tests link straight to the file, so they don't count as downloads.
+    await sendEmail(emailConfig(), buildEmail(to, `[Test] ${f.subject}`, f.preheader, withWorkbookLink(f.content, siteUrl() + WORKBOOK_ASSET), { name: me.name, reason: 'This is a test of the Yes Check welcome email.' }));
+    return Astro.redirect(`${here}?ok=test-sent`, 303);
+  } catch (e) {
+    console.error('test email failed', e);
+    return Astro.redirect(`${here}?err=email-failed`, 303);
+  }
+}
+const m = await getEmailText(env.DB);
+const c = m.content;
+---
+<Admin title="Yes Check welcome email" active="yes-check">
+  <div slot="actions" class="actions"><a class="abtn light" href="/admin/yes-check">← Yes Check</a></div>
+  <div class="editor-grid">
+    <div>
+      <form method="post" data-editor>
+        <input type="hidden" name="button_url" value="/yes-check" />
+        <section class="panel">
+          <h2>In the inbox</h2>
+          <div class="field"><label for="subject">Subject line</label><input id="subject" name="subject" maxlength="150" required value={m.subject} /></div>
+          <div class="field"><label for="preheader">Preview text</label><input id="preheader" name="preheader" maxlength="200" value={m.preheader} /></div>
+        </section>
+        <section class="panel">
+          <h2>Header</h2>
+          <div class="row">
+            <div class="field"><label for="theme">Colour</label><select id="theme" name="theme">{Object.entries(THEMES).map(([k, t]) => <option value={k} selected={c.theme === k}>{t.label}</option>)}</select></div>
+            <div class="field"><label for="image">Picture</label><select id="image" name="image"><option value="none">No picture</option>{Object.entries(IMAGES).map(([k, i]) => <option value={k} selected={c.image === k}>{i.label}</option>)}</select></div>
+          </div>
+          <div class="field"><label for="headline">Big headline</label><input id="headline" name="headline" maxlength="120" value={c.headline} /></div>
+          <div class="field"><label for="subheadline">Small line under it</label><input id="subheadline" name="subheadline" maxlength="200" value={c.subheadline} /></div>
+        </section>
+        <section class="panel">
+          <h2>Message</h2>
+          <div class="field"><label for="greeting">Greeting</label><input id="greeting" name="greeting" maxlength="120" value={c.greeting} /><p class="hint">{'{name}'} becomes each person’s first name.</p></div>
+          <div class="field"><label for="body">Main text</label><textarea id="body" name="body" rows="12">{c.body}</textarea><p class="hint">Leave an empty line between paragraphs. **bold**, _italic_ and [link text](https://…) work.</p></div>
+          <div class="field"><label for="closing">Closing line</label><textarea id="closing" name="closing" rows="2" maxlength="400">{c.closing}</textarea></div>
+          <div class="field"><label for="button_text">Button text</label><input id="button_text" name="button_text" maxlength="40" value={c.button?.text ?? ''} /><p class="hint">The button always opens the workbook, with a personal link so downloads are counted.</p></div>
+          <div class="field"><label for="signoff">Sign-off (last line shows in bold)</label><textarea id="signoff" name="signoff" rows="2" maxlength="300">{c.signoff}</textarea></div>
+        </section>
+        <section class="panel">
+          <button class="abtn" type="submit" name="action" value="save">Save changes</button>
+          <div class="test">
+            <div class="field"><label for="test_to">Send a test to</label><input id="test_to" name="test_to" type="email" value={me.email} /></div>
+            <button class="abtn light" type="submit" name="action" value="test">Save and send test</button>
+          </div>
+        </section>
+      </form>
+      <form method="post" class="reset" data-confirm><input type="hidden" name="action" value="reset" /><button class="abtn light sm" type="submit">Go back to the original email</button></form>
+    </div>
+    <aside class="preview-col"><b>Preview</b><iframe class="preview" title="Email preview" src="/admin/campaigns/auto/yes-check" data-preview></iframe></aside>
+  </div>
+</Admin>
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-editor]')!;
+  const frame = document.querySelector<HTMLIFrameElement>('[data-preview]')!;
+  let timer = 0;
+  form.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = window.setTimeout(async () => {
+      const res = await fetch('/admin/campaigns/render', { method: 'POST', body: new FormData(form) });
+      if (res.ok) frame.srcdoc = await res.text();
+    }, 400);
+  });
+  document.querySelector<HTMLFormElement>('[data-confirm]')?.addEventListener('submit', (e) => {
+    if (!confirm('Replace your changes with the original email?')) e.preventDefault();
+  });
+</script>
+<style>
+  .editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 20px; align-items: start; }
+  .preview-col { position: sticky; top: 16px; display: grid; gap: 8px; }
+  .preview { width: 100%; height: min(80vh, 900px); border: 2px solid #000; border-radius: 16px; background: #f4f1ea; }
+  .test { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 18px; }
+  .test .field { flex: 1 1 220px; margin: 0; }
+  .reset { margin-top: 28px; }
+  @media (max-width: 1100px) { .editor-grid { grid-template-columns: minmax(0, 1fr); } .preview-col { position: static; } }
+</style>

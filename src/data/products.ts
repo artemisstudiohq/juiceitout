@@ -43,6 +43,7 @@ export const catalogue: CatalogueItem[] = [
     description:
       'The JIO Ideas Journal is more than just a place to write things down — it’s your thinking partner. Designed for people who constantly have ideas but struggle to bring them to life, this journal helps you organize, process, and execute your thoughts in a way that feels natural, not forced. It merges introspection with action, allowing you to meet your ideas wherever you are — not where a template expects you to be. Built with soul and intention, this is where your lightbulb moments finally become your next big move.',
     features: [
+      'Room for 12 ideas in one journal',
       'Guided framework to move from idea to execution',
       'Space for raw idea capture, brainstorming, and planning',
       'Reflection prompts that merge clarity and intuition',

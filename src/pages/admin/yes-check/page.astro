@@ -1,0 +1,78 @@
+---
+import Admin from '../../../layouts/Admin.astro';
+import { env } from '../../../lib/env';
+import { str } from '../../../lib/admin';
+import { resetContent, saveContent } from '../../../lib/site-content';
+import { PAGE_KEY, getPageText } from '../../../lib/yes-check';
+import { YES_CHECK_PAGE, type YesCheckPage } from '../../../data/yes-check';
+
+type Field = { key: keyof YesCheckPage; label: string; rows?: number; hint?: string };
+const GROUPS: { title: string; fields: Field[] }[] = [
+  { title: 'Top of the page', fields: [
+    { key: 'title', label: 'Title' }, { key: 'tagline', label: 'Line under the title' },
+    { key: 'introHeading', label: 'Heading' }, { key: 'intro', label: 'Introduction', rows: 6, hint: 'Leave an empty line between paragraphs.' },
+  ] },
+  { title: 'Sign-up form', fields: [
+    { key: 'formHeading', label: 'Heading' }, { key: 'button', label: 'Button' },
+    { key: 'formNote', label: 'Newsletter line', rows: 2, hint: 'Keep the part that says they’ll get your newsletter, so people know what they’re agreeing to.' },
+  ] },
+  { title: 'Thank-you message', fields: [{ key: 'thanksHeading', label: 'Heading' }, { key: 'thanksText', label: 'Message', rows: 4 }] },
+  { title: 'About the workbook', fields: [
+    { key: 'questionsHeading', label: 'Questions heading' }, { key: 'questions', label: 'Questions', rows: 6, hint: 'One per line.' },
+    { key: 'decisionsHeading', label: 'Decisions heading' }, { key: 'decisions', label: 'Decisions', rows: 5, hint: 'One per line.' },
+  ] },
+  { title: 'Section on the homepage', fields: [{ key: 'homeHeading', label: 'Heading' }, { key: 'homeText', label: 'Text', rows: 3 }, { key: 'homeButton', label: 'Button' }] },
+];
+const here = '/admin/yes-check/page';
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (str(form, 'action') === 'reset') {
+    await resetContent(env.DB, PAGE_KEY);
+    return Astro.redirect(`${here}?ok=reset`, 303);
+  }
+  const next: Record<string, string | string[]> = {};
+  for (const { key } of GROUPS.flatMap((g) => g.fields)) {
+    const v = str(form, key, 3000).replace(/\r\n/g, '\n');
+    // An emptied box goes back to the original text; an emptied list hides that section.
+    if (Array.isArray(YES_CHECK_PAGE[key])) next[key] = v.split('\n').map((l) => l.trim()).filter(Boolean).slice(0, 12);
+    else if (v) next[key] = v;
+  }
+  await saveContent(env.DB, PAGE_KEY, next);
+  return Astro.redirect(`${here}?ok=saved`, 303);
+}
+const t = await getPageText(env.DB);
+const val = (k: keyof YesCheckPage) => (Array.isArray(t[k]) ? (t[k] as string[]).join('\n') : (t[k] as string));
+---
+<Admin title="Yes Check page text" active="yes-check">
+  <div slot="actions" class="actions">
+    <a class="abtn light" href="/admin/yes-check">← Yes Check</a>
+    <a class="abtn light" href="/yes-check" target="_blank" rel="noopener">View page ↗</a>
+  </div>
+  <form method="post" class="edit">
+    {GROUPS.map((g) => (
+      <section class="panel">
+        <h2>{g.title}</h2>
+        {g.fields.map((f) => (
+          <div class="field">
+            <label for={f.key}>{f.label}</label>
+            {f.rows ? <textarea id={f.key} name={f.key} rows={f.rows} maxlength="3000">{val(f.key)}</textarea> : <input id={f.key} name={f.key} maxlength="160" value={val(f.key)} />}
+            {f.hint && <p class="hint">{f.hint}</p>}
+          </div>
+        ))}
+      </section>
+    ))}
+    <div class="actions"><button class="abtn" type="submit">Save changes</button><span class="small muted">Changes show on the website straight away.</span></div>
+  </form>
+  <form method="post" class="reset" data-confirm><input type="hidden" name="action" value="reset" /><button class="abtn light sm" type="submit">Go back to the original text</button></form>
+</Admin>
+<script>
+  document.querySelector<HTMLFormElement>('[data-confirm]')?.addEventListener('submit', (e) => {
+    if (!confirm('Replace your changes with the original text?')) e.preventDefault();
+  });
+</script>
+<style>
+  .edit { max-width: 760px; }
+  .edit .actions { margin-top: 20px; }
+  .reset { margin-top: 28px; }
+</style>

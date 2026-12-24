@@ -84,8 +84,9 @@ export async function subscribe(db: D1Database, email: string, name: string, sou
   const row = await db
     .prepare(
       `INSERT INTO subscribers (email, name, source, unsubscribe_token) VALUES (?, ?, ?, ?)
-       ON CONFLICT(email) DO UPDATE SET status = 'subscribed', unsubscribed_at = NULL
-       WHERE subscribers.status = 'unsubscribed' AND excluded.source = 'newsletter'
+       ON CONFLICT(email) DO UPDATE SET status = 'subscribed', unsubscribed_at = NULL,
+         name = CASE WHEN subscribers.name = '' THEN excluded.name ELSE subscribers.name END
+       WHERE subscribers.status = 'unsubscribed' AND excluded.source IN ('newsletter', 'yes-check')
        RETURNING id`,
     )
     .bind(email.trim().toLowerCase(), name.trim(), source, newToken())
