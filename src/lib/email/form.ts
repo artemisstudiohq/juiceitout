@@ -5,6 +5,8 @@ export interface CampaignFields {
   subject: string;
   preheader: string;
   audience: string;
+  /** Subscriber ids to leave out of this campaign. */
+  exclude: number[];
   content: EmailContent;
 }
 
@@ -25,6 +27,7 @@ export function parseCampaignForm(f: FormData): CampaignFields {
     subject: s(f, 'subject', 150),
     preheader: s(f, 'preheader', 200),
     audience: ['all', 'newsletter', 'buyers'].includes(s(f, 'audience', 20)) ? s(f, 'audience', 20) : 'all',
+    exclude: [...new Set(f.getAll('exclude').map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))],
     content: {
       theme: (theme in THEMES ? theme : 'orange') as ThemeKey,
       headline: s(f, 'headline', 120),
