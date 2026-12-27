@@ -63,7 +63,8 @@ table-based HTML with inline styles; images in `public/email/`, rebuilt with
 
 - **Campaigns** (`/admin/campaigns`): start from a design preset, edit with a live
   preview, send a test, send now or schedule. Audiences: everyone, website
-  sign-ups, or buyers. Sending is queued in `campaign_sends` and goes out in
+  sign-ups, or buyers. "Leave people out" skips chosen people for that one campaign
+  (`campaign_exclusions`). Sending is queued in `campaign_sends` and goes out in
   batches of 100: the Send button sends the first batch, then the every-minute
   cron in `src/worker.ts` carries on (about 500 a minute) and starts scheduled
   campaigns. Each email has a personal unsubscribe link and `List-Unsubscribe`.

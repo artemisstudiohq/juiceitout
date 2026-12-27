@@ -121,13 +121,45 @@ export const AUDIENCES: Record<string, { label: string; where: string }> = {
   buyers: { label: 'People who have bought', where: IS_BUYER },
 };
 
-export async function audienceCount(db: D1Database, audience: string): Promise<number> {
+/** People left out of campaign ?1 (chosen in the campaign editor). */
+const NOT_LEFT_OUT = 's.id NOT IN (SELECT subscriber_id FROM campaign_exclusions WHERE campaign_id = ?1)';
+
+/** How many people an audience has; with a campaign id, without the people left out of it. */
+export async function audienceCount(db: D1Database, audience: string, campaignId?: number): Promise<number> {
   const a = AUDIENCES[audience] ?? AUDIENCES.all;
-  const r = await db.prepare(`SELECT COUNT(*) AS n FROM subscribers s WHERE s.status = 'subscribed' AND ${a.where}`).first<{ n: number }>();
-  return r?.n ?? 0;
+  const sql = `SELECT COUNT(*) AS n FROM subscribers s WHERE s.status = 'subscribed' AND ${a.where}`;
+  const stmt = campaignId === undefined ? db.prepare(sql) : db.prepare(`${sql} AND ${NOT_LEFT_OUT}`).bind(campaignId);
+  return (await stmt.first<{ n: number }>())?.n ?? 0;
 }
 
-/** Queue everyone in the audience and mark the campaign as sending. Idempotent. */
+export interface Person { id: number; email: string; name: string; status: string; buyer: number }
+const PERSON = `s.id, s.email, s.name, s.status, ${IS_BUYER} AS buyer`;
+
+/** People who can still get campaigns, by part of their name or email. */
+export async function searchPeople(db: D1Database, q: string): Promise<Person[]> {
+  return (await db.prepare(
+    `SELECT ${PERSON} FROM subscribers s
+     WHERE s.status = 'subscribed' AND (instr(lower(s.email), lower(?1)) OR instr(lower(s.name), lower(?1)))
+     ORDER BY s.name = '', s.name, s.email LIMIT 8`,
+  ).bind(q).all<Person>()).results;
+}
+
+export async function leftOut(db: D1Database, campaignId: number): Promise<Person[]> {
+  return (await db.prepare(
+    `SELECT ${PERSON} FROM campaign_exclusions x JOIN subscribers s ON s.id = x.subscriber_id WHERE x.campaign_id = ? ORDER BY s.name = '', s.name, s.email`,
+  ).bind(campaignId).all<Person>()).results;
+}
+
+/** Replace the people left out of a campaign. Ids that aren't on the list are ignored. */
+export async function setLeftOut(db: D1Database, campaignId: number, ids: number[]): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM campaign_exclusions WHERE campaign_id = ?').bind(campaignId),
+    db.prepare('INSERT INTO campaign_exclusions (campaign_id, subscriber_id) SELECT ?1, id FROM subscribers WHERE id IN (SELECT value FROM json_each(?2))')
+      .bind(campaignId, JSON.stringify(ids)),
+  ]);
+}
+
+/** Queue everyone in the audience, except people left out of this campaign, and mark the campaign as sending. Idempotent. */
 export async function startCampaign(db: D1Database, id: number): Promise<number> {
   const c = await db.prepare('SELECT audience FROM campaigns WHERE id = ?').bind(id).first<{ audience: string }>();
   if (!c) return 0;
@@ -135,7 +167,7 @@ export async function startCampaign(db: D1Database, id: number): Promise<number>
   await db.batch([
     db.prepare(
       `INSERT OR IGNORE INTO campaign_sends (campaign_id, subscriber_id, status)
-       SELECT ?, s.id, 'queued' FROM subscribers s WHERE s.status = 'subscribed' AND ${a.where}`,
+       SELECT ?1, s.id, 'queued' FROM subscribers s WHERE s.status = 'subscribed' AND ${a.where} AND ${NOT_LEFT_OUT}`,
     ).bind(id),
     db.prepare(`UPDATE campaigns SET status = 'sending', error = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id),
   ]);

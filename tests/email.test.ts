@@ -11,12 +11,12 @@ const base: EmailContent = {
 };
 
 describe('email template', () => {
-  it('personalises with the first name, or Juicer', () => {
+  it('personalises with the first name, or friend', () => {
     expect(firstName('Ada Lovelace')).toBe('Ada');
-    expect(firstName('')).toBe('Juicer');
+    expect(firstName('')).toBe('friend');
     const html = renderEmail(base, { siteUrl: site, name: 'Ada Lovelace' });
     expect(html).toContain('Hello Ada');
-    expect(renderEmail(base, { siteUrl: site }).includes('Hello Juicer')).toBe(true);
+    expect(renderEmail(base, { siteUrl: site }).includes('Hello friend')).toBe(true);
   });
   it('strips scripts and unsafe links, and makes links absolute', () => {
     const html = renderEmail(base, { siteUrl: site });
@@ -60,6 +60,12 @@ describe('campaign form', () => {
     expect(r.content.theme).toBe('lime');
     expect(r.content.band?.points).toEqual(['one', 'two', 'three']);
     expect(r.content.button).toEqual({ text: 'Go', url: '/products' });
+  });
+  it('reads the people to leave out, ignoring repeats and junk', () => {
+    const f = form({ subject: 'Hi' });
+    for (const v of ['4', '9', '4', '-1', 'x', '']) f.append('exclude', v);
+    expect(parseCampaignForm(f).exclude).toEqual([4, 9]);
+    expect(parseCampaignForm(form({ subject: 'Hi' })).exclude).toEqual([]);
   });
   it('falls back on unknown values and unsafe links', () => {
     const r = parseCampaignForm(form({ theme: 'nope', image: 'x', audience: 'hackers', button_text: 'Go', button_url: 'javascript:alert(1)' }));
