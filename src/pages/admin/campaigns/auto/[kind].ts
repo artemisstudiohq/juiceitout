@@ -30,7 +30,7 @@ export const GET: APIRoute = async ({ params, url }) => {
   const toList = kind === 'welcome' || kind === 'yes-check';
   if (!m) return new Response('Not found', { status: 404 });
   const html = renderEmail(m.content, {
-    siteUrl: url.origin, preheader: m.preheader, name: kind === 'welcome' ? 'Juicer' : SAMPLE.customer_name,
+    siteUrl: url.origin, preheader: m.preheader, name: kind === 'welcome' ? undefined : SAMPLE.customer_name,
     unsubscribeUrl: toList ? `${url.origin}/unsubscribe` : undefined,
     reason: toList ? undefined : 'You’re getting this because you ordered from Juice It Out.',
   });
