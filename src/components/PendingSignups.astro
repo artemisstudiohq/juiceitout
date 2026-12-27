@@ -1,0 +1,24 @@
+---
+/** Dashboard list of people who signed up but haven't confirmed their email (never sent a campaign). */
+import { env } from '../lib/env';
+import { fmtDate } from '../lib/admin';
+
+const total = (await env.DB.prepare('SELECT COUNT(*) AS n FROM pending_signups').first<{ n: number }>())?.n ?? 0;
+const rows = total ? (await env.DB.prepare('SELECT email, source, created_at FROM pending_signups ORDER BY created_at DESC LIMIT 50')
+  .all<{ email: string; source: string; created_at: string }>()).results : [];
+---
+{total > 0 && (
+  <details class="panel pending">
+    <summary><b>{total} waiting to confirm</b> <span class="small muted">Signed up, but haven’t confirmed their email yet. They don’t get newsletters.</span></summary>
+    <ul>
+      {rows.map((r) => <li><b>{r.email}</b> <span class="small muted">{r.source === 'yes-check' ? 'Yes Check page' : 'Footer sign-up'}, {fmtDate(r.created_at)}</span></li>)}
+    </ul>
+    {total > rows.length && <p class="small muted">Showing the newest {rows.length}.</p>}
+  </details>
+)}
+<style>
+  .pending { margin-top: 20px; }
+  summary { cursor: pointer; }
+  ul { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 8px; }
+  li b { overflow-wrap: anywhere; }
+</style>

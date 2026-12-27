@@ -1,5 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
+import RobotCheck from '../../components/RobotCheck.astro';
 import PageBanner from '../../components/PageBanner.astro';
 import { env } from '../../lib/env';
 import { getPageText } from '../../lib/yes-check';
@@ -7,7 +8,7 @@ import { YES_CHECK_PAGE } from '../../data/yes-check';
 
 const t = await getPageText(env.DB).catch(() => YES_CHECK_PAGE);
 const sent = Astro.url.searchParams.get('sent') === '1';
-const error = { name: 'Please add your first name.', email: 'That email doesn’t look right. Please check it and try again.' }[Astro.url.searchParams.get('error') ?? ''];
+const error = { name: 'Please add your first name.', email: 'That email doesn’t look right. Please check it and try again.', robot: 'The robot check didn’t go through. Please try again.' }[Astro.url.searchParams.get('error') ?? ''];
 const paragraphs = (s: string) => s.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean);
 const tints = ['var(--sky)', 'var(--citron)', 'var(--blush)', 'var(--peach)', 'var(--lilac)', 'var(--mint)'];
 ---
@@ -35,6 +36,7 @@ const tints = ['var(--sky)', 'var(--citron)', 'var(--blush)', 'var(--peach)', 'v
             <div class="field"><label for="yc-name">First name</label><input id="yc-name" name="name" autocomplete="given-name" maxlength="80" required /></div>
             <div class="field"><label for="yc-email">Email</label><input id="yc-email" name="email" type="email" autocomplete="email" maxlength="200" required /></div>
             <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+            <RobotCheck />
             <button class="btn" type="submit">{t.button}</button>
             <p class="note">{t.formNote}</p>
           </form>

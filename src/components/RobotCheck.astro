@@ -1,0 +1,22 @@
+---
+/**
+ * Robot check (Cloudflare Turnstile) for the form it sits in. Nothing loads until someone uses
+ * the form, and most people never see it: a checkbox only appears when Cloudflare is unsure.
+ */
+import { env } from '../lib/env';
+const key = env.TURNSTILE_SITE_KEY;
+---
+{key && (
+  <div class="robot-check" data-robot-check={key}>
+    <div data-widget></div>
+    <p data-note role="status" hidden></p>
+    <noscript><p>Please turn on JavaScript to sign up.</p></noscript>
+  </div>
+)}
+<script>
+  import { guardForm } from '../lib/turnstile-client';
+  document.querySelectorAll<HTMLElement>('[data-robot-check]').forEach(guardForm);
+</script>
+<style>
+  .robot-check p { font-size: 14px; line-height: 1.45; margin: 8px 0; }
+</style>

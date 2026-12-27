@@ -6,3 +6,7 @@ ADMIN_SETUP_KEY=
 # Resend API key for emails (https://resend.com). Use "log" locally to print emails instead of sending.
 RESEND_API_KEY=log
 SELAR_WEBHOOK_KEY=
+# Robot check on the sign-up forms. These are Cloudflare's test keys, which always pass:
+# https://developers.cloudflare.com/turnstile/troubleshooting/testing/
+TURNSTILE_SITE_KEY=1x00000000000000000000AA
+TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA

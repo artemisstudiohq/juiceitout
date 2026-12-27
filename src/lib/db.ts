@@ -80,7 +80,7 @@ export function newToken() {
 }
 
 /** Adds or re-subscribes an email. Returns true when the person is new (or came back) to the list. */
-export async function subscribe(db: D1Database, email: string, name: string, source: string): Promise<boolean> {
+export async function subscribe(db: D1Database, email: string, name: string, source: string, token = newToken()): Promise<boolean> {
   const row = await db
     .prepare(
       `INSERT INTO subscribers (email, name, source, unsubscribe_token) VALUES (?, ?, ?, ?)
@@ -89,7 +89,7 @@ export async function subscribe(db: D1Database, email: string, name: string, sou
        WHERE subscribers.status = 'unsubscribed' AND excluded.source IN ('newsletter', 'yes-check')
        RETURNING id`,
     )
-    .bind(email.trim().toLowerCase(), name.trim(), source, newToken())
+    .bind(email.trim().toLowerCase(), name.trim(), source, token)
     .first<{ id: number }>();
   return row != null;
 }

@@ -38,7 +38,7 @@ const link = (s: string, p = 1) => `/admin/yes-check?${new URLSearchParams({ ...
     <div class="stat"><b>{c?.downloads ?? 0}</b><span>Downloads in total</span></div>
     <div class="stat"><b>{c?.week ?? 0}</b><span>Sign-ups in the last 7 days</span></div>
   </div>
-  <p class="small muted explain">A download is counted when someone opens the workbook from their email. Everyone here also joins your <a href="/admin/subscribers">subscribers</a>.</p>
+  <p class="small muted explain">A download is counted when someone opens the workbook from their email. People join your <a href="/admin/subscribers">subscribers</a> when they open it, because that shows the email address is really theirs.</p>
   <nav class="tabs" aria-label="Show">
     {Object.entries(FILTERS).map(([k, f]) => <a href={link(k)} aria-current={key === k ? 'page' : undefined}>{f.label}</a>)}
   </nav>
@@ -55,7 +55,7 @@ const link = (s: string, p = 1) => `/admin/yes-check?${new URLSearchParams({ ...
                 <td class="small">{fmtDate(r.created_at)}</td>
                 <td><span class={`pill ${r.email_sent_at ? 'green' : 'orange'}`}>{r.email_sent_at ? 'Sent' : 'Not sent yet'}</span></td>
                 <td class="small">{r.download_count ? `${fmtDate(r.first_download_at)}${r.download_count > 1 ? ` (${r.download_count} times)` : ''}` : 'Not yet'}</td>
-                <td><span class={`pill ${r.status === 'subscribed' ? 'green' : 'grey'}`}>{r.status === 'subscribed' ? 'Subscribed' : 'Unsubscribed'}</span></td>
+                <td><span class={`pill ${r.status === 'subscribed' ? 'green' : 'grey'}`}>{r.status === 'subscribed' ? 'Subscribed' : r.status ? 'Unsubscribed' : 'Not confirmed yet'}</span></td>
               </tr>
             ))}
           </tbody>

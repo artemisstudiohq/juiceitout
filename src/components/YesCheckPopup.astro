@@ -3,6 +3,7 @@
  * The Yes Check sign-up as a pop-up. Shown a few seconds after a page opens, at most
  * twice a day per browser (src/lib/popup-limit.ts). Text and on/off: /admin/yes-check/page.
  */
+import RobotCheck from './RobotCheck.astro';
 import { env } from '../lib/env';
 import { getPageText } from '../lib/yes-check';
 import { YES_CHECK_PAGE } from '../data/yes-check';
@@ -10,7 +11,7 @@ import { YES_CHECK_PAGE } from '../data/yes-check';
 const t = await getPageText(env.DB).catch(() => YES_CHECK_PAGE);
 const path = Astro.url.pathname;
 // Not on the sign-up page itself, or while someone is paying or unsubscribing.
-const skip = ['/yes-check', '/unsubscribe', '/journal/checkout', '/journal/thank-you'].some((p) => path.startsWith(p));
+const skip = ['/yes-check', '/unsubscribe', '/confirm', '/journal/checkout', '/journal/thank-you'].some((p) => path.startsWith(p));
 const signedUp = path.startsWith('/yes-check') && Astro.url.searchParams.get('sent') === '1';
 ---
 {signedUp && <span data-yes-signed-up hidden></span>}
@@ -26,6 +27,7 @@ const signedUp = path.startsWith('/yes-check') && Astro.url.searchParams.get('se
         <div class="field"><label for="yp-name">First name</label><input id="yp-name" name="name" autocomplete="given-name" maxlength="80" required /></div>
         <div class="field"><label for="yp-email">Email</label><input id="yp-email" name="email" type="email" autocomplete="email" maxlength="200" required /></div>
         <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+        <RobotCheck />
         <button class="btn" type="submit">{t.button}</button>
         <p class="note">{t.formNote}</p>
       </form>
@@ -75,7 +77,7 @@ const signedUp = path.startsWith('/yes-check') && Astro.url.searchParams.get('se
       error.hidden = true;
       button.disabled = true;
       try {
-        // The form handler redirects to /yes-check?sent=1, or ?error=name|email.
+        // The form handler redirects to /yes-check?sent=1, or ?error=name|email|robot.
         const res = await fetch(form.action, { method: 'POST', body: new FormData(form) });
         const result = new URL(res.url).searchParams;
         if (res.ok && result.has('sent')) {
@@ -86,7 +88,8 @@ const signedUp = path.startsWith('/yes-check') && Astro.url.searchParams.get('se
           return;
         }
         error.textContent = result.get('error') === 'email' ? 'That email doesn’t look right. Please check it and try again.'
-          : result.get('error') === 'name' ? 'Please add your first name.' : 'Something went wrong. Please try again.';
+          : result.get('error') === 'name' ? 'Please add your first name.'
+          : result.get('error') === 'robot' ? 'The robot check didn’t go through. Please try again.' : 'Something went wrong. Please try again.';
       } catch {
         error.textContent = 'We couldn’t reach the site. Check your connection and try again.';
       }
