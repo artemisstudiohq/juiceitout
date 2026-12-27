@@ -2,7 +2,7 @@
 import Admin from '../../../layouts/Admin.astro';
 import { env } from '../../../lib/env';
 import { fmtDate } from '../../../lib/admin';
-import { AUDIENCES, emailConfig } from '../../../lib/email/mailer';
+import { AUDIENCES, audienceCount, emailConfig } from '../../../lib/email/mailer';
 import { isConfigured } from '../../../lib/email/send';
 import { PRESETS } from '../../../lib/email/presets';
 
@@ -22,7 +22,7 @@ const rows = (await db.prepare(
      (SELECT COUNT(*) FROM campaign_sends s WHERE s.campaign_id = c.id) AS total
    FROM campaigns c ORDER BY COALESCE(c.sent_at, c.scheduled_at, c.updated_at, c.created_at) DESC LIMIT 100`,
 ).all<{ id: number; subject: string; status: string; audience: string; sent_count: number; scheduled_at: string | null; sent_at: string | null; created_at: string; updated_at: string | null; total: number }>()).results;
-const subs = (await db.prepare("SELECT COUNT(*) AS n FROM subscribers WHERE status = 'subscribed'").first<{ n: number }>())?.n ?? 0;
+const subs = await audienceCount(db, 'all');
 const ready = isConfigured(emailConfig());
 const PILL: Record<string, [string, string]> = {
   draft: ['grey', 'Draft'], scheduled: ['purple', 'Scheduled'], sending: ['lime', 'Sending…'], sent: ['green', 'Sent'], failed: ['red', 'Paused: error'],
@@ -37,7 +37,7 @@ const when = (r: (typeof rows)[number]) =>
   )}
   <section class="panel">
     <h2>Start a new email</h2>
-    <p class="small muted" style="margin-bottom:14px">Click a card to create a campaign from that design, or use <b>+ Create campaign</b> for a blank one. Everything can be changed. {subs} {subs === 1 ? 'person is' : 'people are'} on your list.</p>
+    <p class="small muted" style="margin-bottom:14px">Click a card to create a campaign from that design, or use <b>+ Create campaign</b> for a blank one. Everything can be changed. {subs} {subs === 1 ? 'person gets' : 'people get'} your emails.</p>
     <form method="post" class="presets">
       {Object.entries(PRESETS).map(([key, p]) => (
         <button type="submit" name="preset" value={key} class={`preset t-${p.content.theme}`}>

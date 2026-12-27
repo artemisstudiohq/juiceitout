@@ -124,7 +124,7 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
         <span class="small muted">To: {AUDIENCES[c!.audience]?.label}</span>
       </div>
       <div class="bar" aria-hidden="true"><span data-bar style={`width:${prog.total ? Math.round((prog.sent / prog.total) * 100) : 0}%`}></span></div>
-      <p><b data-sent>{prog.sent}</b> sent of <b data-total>{prog.total}</b>{prog.skipped ? <span class="small muted"> · {prog.skipped} skipped (unsubscribed meanwhile)</span> : null}</p>
+      <p><b data-sent>{prog.sent}</b> sent of <b data-total>{prog.total}</b>{prog.skipped ? <span class="small muted"> · {prog.skipped} skipped (unsubscribed or left out meanwhile)</span> : null}</p>
       {out.length > 0 && <p class="small" data-left-out>Left out of this email: {out.map((p) => p.name ? `${p.name} (${p.email})` : p.email).join(', ')}</p>}
       {c!.status === 'sending' && <p class="small muted">You can close this page. Sending carries on by itself, about 500 emails a minute.</p>}
       {c!.status === 'failed' && (
@@ -161,14 +161,14 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
             <ul class="out-results" data-out-results hidden></ul>
             <ul class="out-list" data-out-list>
               {out.map((p) => (
-                <li data-id={p.id} data-active={p.status === 'subscribed' ? '1' : '0'} data-buyer={p.buyer}>
+                <li data-id={p.id} data-active={p.active ? '1' : '0'} data-buyer={p.buyer}>
                   <input type="hidden" name="exclude" value={p.id} />
                   <span>{p.name ? `${p.name} (${p.email})` : p.email}</span>
                   <button type="button" aria-label={`Put ${p.email} back in`} data-out-remove>×</button>
                 </li>
               ))}
             </ul>
-            <p class="hint">They won’t get this email, but they stay on your list and get your other emails.</p>
+            <p class="hint">They won’t get this email, but they stay on your list and get your other emails. To leave someone out of every email, use the <a href="/admin/subscribers">Subscribers</a> page.</p>
           </div>
         </section>
 
@@ -198,7 +198,7 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
 
         <section class="panel">
           <h2>Message</h2>
-          <div class="field"><label for="greeting">Greeting</label><input id="greeting" name="greeting" maxlength="120" value={content.greeting} /><p class="hint">{'{name}'} becomes each person’s first name (or “friend” if we don’t know it).</p></div>
+          <div class="field"><label for="greeting">Greeting</label><input id="greeting" name="greeting" maxlength="120" value={content.greeting} /><p class="hint">{'{name}'} becomes each person’s first name (or “Juicer” if we don’t know it).</p></div>
           <div class="field"><label for="body">Main text</label><textarea id="body" name="body" rows="8">{content.body}</textarea><p class="hint">Leave an empty line between paragraphs. **bold**, _italic_ and [link text](https://…) work.</p></div>
         </section>
 

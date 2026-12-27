@@ -121,25 +121,28 @@ export const AUDIENCES: Record<string, { label: string; where: string }> = {
   buyers: { label: 'People who have bought', where: IS_BUYER },
 };
 
+/** Can get campaigns: on the list, and not left out of all emails from the Subscribers page. */
+export const CAN_RECEIVE = "(s.status = 'subscribed' AND s.left_out_at IS NULL)";
+
 /** People left out of campaign ?1 (chosen in the campaign editor). */
 const NOT_LEFT_OUT = 's.id NOT IN (SELECT subscriber_id FROM campaign_exclusions WHERE campaign_id = ?1)';
 
 /** How many people an audience has; with a campaign id, without the people left out of it. */
 export async function audienceCount(db: D1Database, audience: string, campaignId?: number): Promise<number> {
   const a = AUDIENCES[audience] ?? AUDIENCES.all;
-  const sql = `SELECT COUNT(*) AS n FROM subscribers s WHERE s.status = 'subscribed' AND ${a.where}`;
+  const sql = `SELECT COUNT(*) AS n FROM subscribers s WHERE ${CAN_RECEIVE} AND ${a.where}`;
   const stmt = campaignId === undefined ? db.prepare(sql) : db.prepare(`${sql} AND ${NOT_LEFT_OUT}`).bind(campaignId);
   return (await stmt.first<{ n: number }>())?.n ?? 0;
 }
 
-export interface Person { id: number; email: string; name: string; status: string; buyer: number }
-const PERSON = `s.id, s.email, s.name, s.status, ${IS_BUYER} AS buyer`;
+export interface Person { id: number; email: string; name: string; active: number; buyer: number }
+const PERSON = `s.id, s.email, s.name, ${CAN_RECEIVE} AS active, ${IS_BUYER} AS buyer`;
 
 /** People who can still get campaigns, by part of their name or email. */
 export async function searchPeople(db: D1Database, q: string): Promise<Person[]> {
   return (await db.prepare(
     `SELECT ${PERSON} FROM subscribers s
-     WHERE s.status = 'subscribed' AND (instr(lower(s.email), lower(?1)) OR instr(lower(s.name), lower(?1)))
+     WHERE ${CAN_RECEIVE} AND (instr(lower(s.email), lower(?1)) OR instr(lower(s.name), lower(?1)))
      ORDER BY s.name = '', s.name, s.email LIMIT 8`,
   ).bind(q).all<Person>()).results;
 }
@@ -167,7 +170,7 @@ export async function startCampaign(db: D1Database, id: number): Promise<number>
   await db.batch([
     db.prepare(
       `INSERT OR IGNORE INTO campaign_sends (campaign_id, subscriber_id, status)
-       SELECT ?1, s.id, 'queued' FROM subscribers s WHERE s.status = 'subscribed' AND ${a.where} AND ${NOT_LEFT_OUT}`,
+       SELECT ?1, s.id, 'queued' FROM subscribers s WHERE ${CAN_RECEIVE} AND ${a.where} AND ${NOT_LEFT_OUT}`,
     ).bind(id),
     db.prepare(`UPDATE campaigns SET status = 'sending', error = NULL, updated_at = ${NOW} WHERE id = ?`).bind(id),
   ]);
@@ -195,9 +198,9 @@ export async function sendCampaignBatch(db: D1Database, id: number): Promise<num
 
   const ids = claimed.map((r) => r.subscriber_id);
   const marks = ids.map(() => '?').join(',');
-  const people = (await db.prepare(`SELECT id, email, name, status, unsubscribe_token FROM subscribers WHERE id IN (${marks})`).bind(...ids)
-    .all<{ id: number; email: string; name: string; status: string; unsubscribe_token: string }>()).results;
-  const active = people.filter((p) => p.status === 'subscribed');
+  const people = (await db.prepare(`SELECT s.id, s.email, s.name, s.unsubscribe_token, ${CAN_RECEIVE} AS active FROM subscribers s WHERE s.id IN (${marks})`).bind(...ids)
+    .all<{ id: number; email: string; name: string; unsubscribe_token: string; active: number }>()).results;
+  const active = people.filter((p) => p.active);
   const skipped = ids.filter((i) => !active.some((p) => p.id === i));
   const content = JSON.parse(c.content_json) as EmailContent;
 

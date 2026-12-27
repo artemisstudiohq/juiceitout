@@ -11,12 +11,12 @@ const base: EmailContent = {
 };
 
 describe('email template', () => {
-  it('personalises with the first name, or friend', () => {
+  it('personalises with the first name, or Juicer', () => {
     expect(firstName('Ada Lovelace')).toBe('Ada');
-    expect(firstName('')).toBe('friend');
+    expect(firstName('')).toBe('Juicer');
     const html = renderEmail(base, { siteUrl: site, name: 'Ada Lovelace' });
     expect(html).toContain('Hello Ada');
-    expect(renderEmail(base, { siteUrl: site }).includes('Hello friend')).toBe(true);
+    expect(renderEmail(base, { siteUrl: site }).includes('Hello Juicer')).toBe(true);
   });
   it('strips scripts and unsafe links, and makes links absolute', () => {
     const html = renderEmail(base, { siteUrl: site });

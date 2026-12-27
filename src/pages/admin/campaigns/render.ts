@@ -8,7 +8,7 @@ export const POST: APIRoute = async ({ request, url, locals }) => {
   const html = renderEmail(f.content, {
     siteUrl: url.origin,
     preheader: f.preheader,
-    name: locals.admin?.name,
+    name: locals.admin?.name || 'Juicer',
     unsubscribeUrl: `${url.origin}/unsubscribe`,
   });
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
