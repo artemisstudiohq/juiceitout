@@ -45,7 +45,7 @@ export interface EmailContent {
   image: ImageKey;
   /** Absolute or site-relative URL of an uploaded image when image === 'upload'. */
   imageUrl?: string;
-  /** "Hey {name}," — {name} becomes the person's first name, or "Juicer". */
+  /** "Hey {name}," — {name} becomes the person's first name, or "friend". */
   greeting: string;
   /** Markdown. */
   body: string;
@@ -74,7 +74,7 @@ const WIDTH = 480;
 export const esc = (s: string) =>
   s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
-export const firstName = (name?: string) => (name ?? '').trim().split(/\s+/)[0] || 'Juicer';
+export const firstName = (name?: string) => (name ?? '').trim().split(/\s+/)[0] || 'friend';
 const personalise = (s: string, name?: string) => s.replace(/\{name\}/gi, firstName(name));
 
 const abs = (siteUrl: string, url: string) => (/^https?:\/\//i.test(url) ? url : siteUrl.replace(/\/$/, '') + '/' + url.replace(/^\//, ''));
