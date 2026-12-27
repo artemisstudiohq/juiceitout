@@ -4,20 +4,47 @@ import PendingSignups from '../../components/PendingSignups.astro';
 import { env } from '../../lib/env';
 import { fmtDate, str } from '../../lib/admin';
 import { newToken } from '../../lib/db';
-import { BUYER_EMAILS, IS_BUYER } from '../../lib/email/mailer';
+import { BUYER_EMAILS, CAN_RECEIVE, IS_BUYER } from '../../lib/email/mailer';
 
 const PER_PAGE = 50;
 const base = '/admin/subscribers';
+const NOW = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+const TYPES = ['buyers', 'subscribers', 'left-out'];
+/** SQL for the people a tab and search show. The search text is bound as ?1. */
+const filter = (type: string, q: string) => {
+  const conds = [
+    q ? '(instr(lower(s.email), lower(?1)) OR instr(lower(s.name), lower(?1)))' : '',
+    type === 'buyers' ? IS_BUYER : type === 'subscribers' ? `NOT ${IS_BUYER}` : type === 'left-out' ? 's.left_out_at IS NOT NULL' : '',
+  ].filter(Boolean);
+  return conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+};
 const EMAIL = /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const action = str(form, 'action', 10);
+  const action = str(form, 'action', 20);
   if (action === 'type') {
     const email = str(form, 'email', 200).toLowerCase();
     const buyer = form.get('buyer') === '1' ? 1 : 0;
     await env.DB.prepare('UPDATE subscribers SET is_buyer = ? WHERE email = ?').bind(buyer, email).run();
     return Astro.redirect(`${base}?ok=saved`, 303);
+  }
+  if (action === 'leave-out' || action === 'put-back') {
+    const set = action === 'leave-out' ? `COALESCE(left_out_at, ${NOW})` : 'NULL';
+    const change = `UPDATE subscribers SET left_out_at = ${set} WHERE left_out_at IS ${action === 'leave-out' ? 'NULL' : 'NOT NULL'}`;
+    const t = str(form, 'type', 20), search = str(form, 'q', 100);
+    const back = new URLSearchParams({ ...(search ? { q: search } : {}), ...(TYPES.includes(t) ? { type: t } : {}) });
+    let n = 0;
+    if (form.get('scope') === 'all') {
+      // Everyone the tab and search show, on every page.
+      const s = env.DB.prepare(`${change} AND id IN (SELECT s.id FROM subscribers s ${filter(t, search)})`);
+      n = (await (search ? s.bind(search) : s).run()).meta.changes;
+    } else {
+      const ids = form.getAll('id').map(Number).filter((i) => Number.isSafeInteger(i) && i > 0);
+      if (ids.length) n = (await env.DB.prepare(`${change} AND id IN (SELECT value FROM json_each(?1))`).bind(JSON.stringify(ids)).run()).meta.changes;
+    }
+    back.set(action === 'leave-out' ? 'leftout' : 'putback', String(n));
+    return Astro.redirect(`${base}?${back}`, 303);
   }
   if (action === 'add') {
     const buyer = form.get('type') === 'buyer' ? 1 : 0;
@@ -50,27 +77,28 @@ if (Astro.request.method === 'POST') {
   return Astro.redirect(base, 303);
 }
 
-const type = ['buyers', 'subscribers'].includes(Astro.url.searchParams.get('type') ?? '') ? Astro.url.searchParams.get('type')! : 'all';
+const type = TYPES.includes(Astro.url.searchParams.get('type') ?? '') ? Astro.url.searchParams.get('type')! : 'all';
 const addResult = Astro.url.searchParams.has('added')
   ? { added: Number(Astro.url.searchParams.get('added')) || 0, updated: Number(Astro.url.searchParams.get('updated')) || 0, skipped: Number(Astro.url.searchParams.get('skipped')) || 0 }
   : null;
 const q = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 100);
 const page = Math.max(1, Number.parseInt(Astro.url.searchParams.get('page') ?? '1', 10) || 1);
-const like = `%${q.replace(/[%_]/g, '')}%`;
-const conds = [q ? '(s.email LIKE ?1 OR s.name LIKE ?1)' : '', type === 'buyers' ? IS_BUYER : type === 'subscribers' ? `NOT ${IS_BUYER}` : ''].filter(Boolean);
-const where = conds.length ? `WHERE ${conds.join(' AND ')}` : '';
+const where = filter(type, q);
+const moved = Astro.url.searchParams.has('leftout') || Astro.url.searchParams.has('putback');
+const movedOut = Number(Astro.url.searchParams.get('leftout')) || 0, movedBack = Number(Astro.url.searchParams.get('putback')) || 0;
 const counts = await env.DB.prepare(
   `SELECT SUM(status = 'subscribed') AS subscribed, SUM(status <> 'subscribed') AS left_list,
      SUM(status = 'subscribed' AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ','now','-30 days')) AS recent,
-     SUM(status = 'subscribed' AND ${IS_BUYER}) AS buyers
+     SUM(status = 'subscribed' AND ${IS_BUYER}) AS buyers,
+     SUM(${CAN_RECEIVE}) AS receiving, SUM(status = 'subscribed' AND left_out_at IS NOT NULL) AS held
    FROM subscribers s`,
-).first<{ subscribed: number | null; left_list: number | null; recent: number | null; buyers: number | null }>();
+).first<{ subscribed: number | null; left_list: number | null; recent: number | null; buyers: number | null; receiving: number | null; held: number | null }>();
 const stmt = env.DB.prepare(`SELECT COUNT(*) AS n FROM subscribers s ${where}`);
-const total = (await (q ? stmt.bind(like) : stmt).first<{ n: number }>())?.n ?? 0;
+const total = (await (q ? stmt.bind(q) : stmt).first<{ n: number }>())?.n ?? 0;
 const listStmt = env.DB.prepare(
-  `SELECT s.email, s.name, s.source, s.status, s.created_at, s.is_buyer, ${IS_BUYER} AS buyer, (s.email IN (${BUYER_EMAILS})) AS has_order FROM subscribers s ${where} ORDER BY s.created_at DESC LIMIT ${PER_PAGE} OFFSET ${(page - 1) * PER_PAGE}`,
+  `SELECT s.id, s.left_out_at, s.email, s.name, s.source, s.status, s.created_at, s.is_buyer, ${IS_BUYER} AS buyer, (s.email IN (${BUYER_EMAILS})) AS has_order FROM subscribers s ${where} ORDER BY s.created_at DESC LIMIT ${PER_PAGE} OFFSET ${(page - 1) * PER_PAGE}`,
 );
-const rows = (await (q ? listStmt.bind(like) : listStmt).all<{ email: string; name: string; source: string; status: string; created_at: string; is_buyer: number; buyer: number; has_order: number }>()).results;
+const rows = (await (q ? listStmt.bind(q) : listStmt).all<{ id: number; left_out_at: string | null; email: string; name: string; source: string; status: string; created_at: string; is_buyer: number; buyer: number; has_order: number }>()).results;
 const pages = Math.max(1, Math.ceil(total / PER_PAGE));
 const src: Record<string, string> = { newsletter: 'Footer sign-up', 'yes-check': 'Yes Check page', checkout: 'At checkout', selar: 'Bought on Selar', manual: 'Added by you', import: 'Imported' };
 const pageLink = (p: number) => `/admin/subscribers?${new URLSearchParams({ ...(q ? { q } : {}), ...(type !== 'all' ? { type } : {}), page: String(p) })}`;
@@ -80,6 +108,8 @@ const typeLink = (t: string) => `/admin/subscribers?${new URLSearchParams({ ...(
   <a slot="actions" class="abtn light" href="/admin/subscribers.csv">Download CSV</a>
   <div class="grid stats">
     <div class="stat"><b>{counts?.subscribed ?? 0}</b><span>On the list</span></div>
+    <div class="stat"><b>{counts?.receiving ?? 0}</b><span>Get your emails</span></div>
+    <div class="stat"><b>{counts?.held ?? 0}</b><span>Left out of emails</span></div>
     <div class="stat"><b>{counts?.buyers ?? 0}</b><span>Buyers</span></div>
     <div class="stat"><b>{counts?.recent ?? 0}</b><span>Joined in the last 30 days</span></div>
     <div class="stat"><b>{counts?.left_list ?? 0}</b><span>Unsubscribed</span></div>
@@ -87,6 +117,12 @@ const typeLink = (t: string) => `/admin/subscribers?${new URLSearchParams({ ...(
   {addResult && (
     <p class="flash ok" role="status">
       {addResult.added} added{addResult.updated ? `, ${addResult.updated} already on the list (updated)` : ''}{addResult.skipped ? `, ${addResult.skipped} skipped (no valid email, or listed twice)` : ''}.
+    </p>
+  )}
+  {moved && (
+    <p class="flash ok" role="status">
+      {movedOut ? `${movedOut} ${movedOut === 1 ? 'person is' : 'people are'} now left out of your emails. They’re still on the list, under “Left out”.`
+        : movedBack ? `${movedBack} ${movedBack === 1 ? 'person gets' : 'people get'} your emails again.` : 'Nobody was changed.'}
     </p>
   )}
   <details class="panel add" open={!!addResult}>
@@ -108,7 +144,7 @@ const typeLink = (t: string) => `/admin/subscribers?${new URLSearchParams({ ...(
   </details>
   <PendingSignups />
   <nav class="tabs" aria-label="Show">
-    {[['all', 'Everyone'], ['subscribers', 'Subscribers who haven’t bought'], ['buyers', 'Buyers']].map(([k, l]) => (
+    {[['all', 'Everyone'], ['subscribers', 'Subscribers who haven’t bought'], ['buyers', 'Buyers'], ['left-out', 'Left out']].map(([k, l]) => (
       <a href={typeLink(k)} aria-current={type === k ? 'page' : undefined}>{l}</a>
     ))}
   </nav>
@@ -119,12 +155,26 @@ const typeLink = (t: string) => `/admin/subscribers?${new URLSearchParams({ ...(
   </form>
   <section class="panel">
     {rows.length === 0 ? <p class="empty">{q ? 'No one matches that search.' : 'No subscribers yet.'}</p> : (
+      <form method="post" id="bulk" class="bulk" data-bulk>
+        <input type="hidden" name="q" value={q} />
+        <input type="hidden" name="type" value={type} />
+        <label class="small">Who
+          <select name="scope" data-scope>
+            <option value="picked">The people I tick</option>
+            <option value="all">All {total} in this list</option>
+          </select>
+        </label>
+        {type !== 'left-out' && <button class="abtn light sm" type="submit" name="action" value="leave-out">Leave out of emails</button>}
+        <button class="abtn light sm" type="submit" name="action" value="put-back">Put back</button>
+        <p class="small muted">People left out stay on the list but get no campaigns or blog emails until you put them back.</p>
+      </form>
       <div class="table-wrap">
         <table class="list">
-          <thead><tr><th>Email</th><th>Name</th><th>Type</th><th>Joined from</th><th>Status</th><th>Date</th></tr></thead>
+          <thead><tr><th><input type="checkbox" aria-label="Tick everyone on this page" data-tick-all /></th><th>Email</th><th>Name</th><th>Type</th><th>Joined from</th><th>Status</th><th>Date</th></tr></thead>
           <tbody>
             {rows.map((r) => (
               <tr>
+                <td><input type="checkbox" form="bulk" name="id" value={r.id} aria-label={`Tick ${r.email}`} data-tick /></td>
                 <td><b>{r.email}</b></td>
                 <td>{r.name || '—'}</td>
                 <td>
@@ -139,7 +189,7 @@ const typeLink = (t: string) => `/admin/subscribers?${new URLSearchParams({ ...(
                   )}
                 </td>
                 <td class="small">{src[r.source] ?? r.source}</td>
-                <td><span class={`pill ${r.status === 'subscribed' ? 'green' : 'grey'}`}>{r.status === 'subscribed' ? 'Subscribed' : r.status === 'bounced' ? 'Bounced' : 'Unsubscribed'}</span></td>
+                <td><span class={`pill ${r.status === 'subscribed' ? 'green' : 'grey'}`}>{r.status === 'subscribed' ? 'Subscribed' : r.status === 'bounced' ? 'Bounced' : 'Unsubscribed'}</span>{r.left_out_at && <span class="pill purple">Left out</span>}</td>
                 <td class="small">{fmtDate(r.created_at, false)}</td>
               </tr>
             ))}
@@ -156,7 +206,24 @@ const typeLink = (t: string) => `/admin/subscribers?${new URLSearchParams({ ...(
     )}
   </section>
 </Admin>
+<script is:inline>
+  const bulk = document.querySelector('[data-bulk]');
+  const ticks = [...document.querySelectorAll('[data-tick]')];
+  const all = document.querySelector('[data-tick-all]');
+  const scope = document.querySelector('[data-scope]');
+  all?.addEventListener('change', () => ticks.forEach((t) => { t.checked = all.checked; }));
+  bulk?.addEventListener('submit', (e) => {
+    const whole = scope?.value === 'all';
+    if (!whole && !ticks.some((t) => t.checked)) { e.preventDefault(); alert('Tick the people first, or choose “All in this list”.'); return; }
+    const out = e.submitter?.value === 'leave-out';
+    const who = scope?.selectedOptions[0]?.textContent?.replace(/^All/, 'all') ?? '';
+    if (whole && !confirm(out ? `Leave out ${who}? You can put them back later.` : `Put back ${who}? They’ll get your emails again.`)) e.preventDefault();
+  });
+</script>
 <style>
+  .bulk { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin-bottom: 14px; }
+  .bulk select { border: 2px solid #000; border-radius: 10px; padding: 6px 10px; font: 500 14px var(--font-body); margin-left: 6px; background: #fff; }
+  .bulk p { flex-basis: 100%; margin: 0; }
   .search { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 14px; }
   .search input { flex: 1 1 260px; border: 2px solid #000; border-radius: 10px; padding: 9px 12px; font: 500 15px var(--font-body); min-width: 0; }
   .add { margin: 20px 0 0; }

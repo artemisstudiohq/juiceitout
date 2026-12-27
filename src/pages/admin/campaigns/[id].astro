@@ -2,7 +2,7 @@
 import Admin from '../../../layouts/Admin.astro';
 import { env } from '../../../lib/env';
 import { fmtDate, fromLocalInput, str, toLocalInput } from '../../../lib/admin';
-import { AUDIENCES, audienceCount, buildEmail, emailConfig, inBackground, sendCampaignBatch, startCampaign, type CampaignRow } from '../../../lib/email/mailer';
+import { AUDIENCES, audienceCount, buildEmail, emailConfig, inBackground, leftOut, sendCampaignBatch, setLeftOut, startCampaign, type CampaignRow } from '../../../lib/email/mailer';
 import { isConfigured, sendEmail } from '../../../lib/email/send';
 import { parseCampaignForm } from '../../../lib/email/form';
 import { BANDS, IMAGES, THEMES, type EmailContent } from '../../../lib/email/template';
@@ -41,6 +41,7 @@ if (Astro.request.method === 'POST') {
       `INSERT INTO campaigns (subject, preheader, content_json, audience, status, updated_at)
        VALUES (?, ?, ?, ?, 'draft', ${NOW}) RETURNING id`,
     ).bind(c.subject ? `${c.subject} (copy)` : '', c.preheader, c.content_json, c.audience).first<{ id: number }>();
+    await setLeftOut(db, row!.id, (await leftOut(db, id)).map((p) => p.id));
     return Astro.redirect(`/admin/campaigns/${row!.id}?ok=created`, 303);
   }
   if (action === 'resume' && c.status === 'failed') {
@@ -63,6 +64,7 @@ if (Astro.request.method === 'POST') {
   await db.prepare(
     `UPDATE campaigns SET subject = ?, preheader = ?, audience = ?, content_json = ?, updated_at = ${NOW} WHERE id = ?`,
   ).bind(f.subject, f.preheader, f.audience, JSON.stringify(f.content), id).run();
+  await setLeftOut(db, id, f.exclude);
 
   if (action === 'save') return Astro.redirect(`${here}?ok=saved`, 303);
   const needsSubject = () => (!f.subject ? Astro.redirect(`${here}?err=missing-subject`, 303) : null);
@@ -73,7 +75,9 @@ if (Astro.request.method === 'POST') {
     const to = str(form, 'test_to', 200).toLowerCase() || me.email;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return Astro.redirect(`${here}?err=email-failed`, 303);
     try {
-      await sendEmail(emailConfig(), buildEmail(to, `[Test] ${f.subject}`, f.preheader, f.content, { name: me.name, reason: 'This is a test of a Juice It Out campaign.' }));
+      // If the address is on the list, include its real unsubscribe link so the test matches the newsletter.
+      const sub = await db.prepare('SELECT unsubscribe_token FROM subscribers WHERE email = ?').bind(to).first<{ unsubscribe_token: string }>();
+      await sendEmail(emailConfig(), buildEmail(to, `[Test] ${f.subject}`, f.preheader, f.content, { name: me.name, token: sub?.unsubscribe_token, reason: 'This is a test of a Juice It Out campaign.' }));
       return Astro.redirect(`${here}?ok=test-sent`, 303);
     } catch (e) {
       console.error('test email failed', e);
@@ -83,7 +87,7 @@ if (Astro.request.method === 'POST') {
   if (action === 'send' || action === 'schedule') {
     const bad = needsSubject(); if (bad) return bad;
     if (!isConfigured(emailConfig())) return Astro.redirect(`${here}?err=email-off`, 303);
-    if ((await audienceCount(db, f.audience)) === 0) return Astro.redirect(`${here}?err=no-audience`, 303);
+    if ((await audienceCount(db, f.audience, id)) === 0) return Astro.redirect(`${here}?err=no-audience`, 303);
     if (action === 'schedule') {
       const when = fromLocalInput(form.get('when'));
       if (!when || when <= new Date().toISOString()) return Astro.redirect(`${here}?err=bad-schedule`, 303);
@@ -101,6 +105,8 @@ if (Astro.request.method === 'POST') {
 const content = JSON.parse(c!.content_json || '{}') as EmailContent;
 const band = content.band;
 const counts = Object.fromEntries(await Promise.all(Object.keys(AUDIENCES).map(async (k) => [k, await audienceCount(db, k)])));
+const out = await leftOut(db, id);
+const sendCount = await audienceCount(db, c!.audience, id);
 const ready = isConfigured(emailConfig());
 const prog = editable ? null : await progress();
 const imageOptions = [['none', 'No picture'], ...Object.entries(IMAGES).map(([k, v]) => [k, v.label]), ['upload', 'Upload my own…']];
@@ -120,7 +126,8 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
         <span class="small muted">To: {AUDIENCES[c!.audience]?.label}</span>
       </div>
       <div class="bar" aria-hidden="true"><span data-bar style={`width:${prog.total ? Math.round((prog.sent / prog.total) * 100) : 0}%`}></span></div>
-      <p><b data-sent>{prog.sent}</b> sent of <b data-total>{prog.total}</b>{prog.skipped ? <span class="small muted"> · {prog.skipped} skipped (unsubscribed meanwhile)</span> : null}</p>
+      <p><b data-sent>{prog.sent}</b> sent of <b data-total>{prog.total}</b>{prog.skipped ? <span class="small muted"> · {prog.skipped} skipped (unsubscribed or left out meanwhile)</span> : null}</p>
+      {out.length > 0 && <p class="small" data-left-out>Left out of this email: {out.map((p) => p.name ? `${p.name} (${p.email})` : p.email).join(', ')}</p>}
       {c!.status === 'sending' && <p class="small muted">You can close this page. Sending carries on by itself, about 500 emails a minute.</p>}
       {c!.status === 'failed' && (
         <>
@@ -149,6 +156,21 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
             <select id="audience" name="audience">
               {Object.entries(AUDIENCES).map(([k, a]) => <option value={k} selected={c!.audience === k}>{a.label} ({counts[k]})</option>)}
             </select>
+          </div>
+          <div class="field">
+            <label for="leave-out">Leave people out (optional)</label>
+            <input id="leave-out" type="search" autocomplete="off" placeholder="Type a name or email" data-out-search />
+            <ul class="out-results" data-out-results hidden></ul>
+            <ul class="out-list" data-out-list>
+              {out.map((p) => (
+                <li data-id={p.id} data-active={p.active ? '1' : '0'} data-buyer={p.buyer}>
+                  <input type="hidden" name="exclude" value={p.id} />
+                  <span>{p.name ? `${p.name} (${p.email})` : p.email}</span>
+                  <button type="button" aria-label={`Put ${p.email} back in`} data-out-remove>×</button>
+                </li>
+              ))}
+            </ul>
+            <p class="hint">They won’t get this email, but they stay on your list and get your other emails. To leave someone out of every email, use the <a href="/admin/subscribers">Subscribers</a> page.</p>
           </div>
         </section>
 
@@ -229,7 +251,7 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
             <div class="field"><label for="when">Or schedule it (Lagos time)</label><input id="when" name="when" type="datetime-local" value={toLocalInput(c!.scheduled_at)} /></div>
             <button class="abtn light" type="submit" name="action" value="schedule">Schedule</button>
           </div>
-          <button class="abtn send-now" type="submit" name="action" value="send" data-confirm-send>Send now to <span data-count>{counts[c!.audience] ?? 0}</span> people</button>
+          <button class="abtn send-now" type="submit" name="action" value="send" data-confirm-send>Send now to <span data-count>{sendCount}</span> people</button>
           {c!.status === 'scheduled' && <p class="small">Scheduled for <b>{fmtDate(c!.scheduled_at)}</b>. Saving keeps the schedule.</p>}
         </section>
       </form>
@@ -274,7 +296,56 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
   // Audience count on the Send button
   const aud = document.querySelector('#audience');
   const countEl = document.querySelector('[data-count]');
-  aud?.addEventListener('change', () => { if (countEl) countEl.textContent = counts[aud.value] ?? 0; });
+  const outList = document.querySelector('[data-out-list]');
+  const outItems = () => [...(outList?.querySelectorAll('li') ?? [])];
+  const inAudience = (li) => li.dataset.active === '1' && (aud.value === 'all' || (aud.value === 'buyers') === (li.dataset.buyer === '1'));
+  const syncCount = () => { if (countEl) countEl.textContent = Math.max(0, (counts[aud.value] ?? 0) - outItems().filter(inAudience).length); };
+  aud?.addEventListener('change', syncCount);
+
+  // Leave people out: search the list, click someone to leave them out of this email
+  const outSearch = document.querySelector('[data-out-search]');
+  const outResults = document.querySelector('[data-out-results]');
+  const personLabel = (p) => (p.name ? `${p.name} (${p.email})` : p.email);
+  const clearResults = () => { outResults.hidden = true; outResults.replaceChildren(); };
+  const leaveOut = (p) => {
+    const li = document.createElement('li');
+    li.dataset.id = p.id; li.dataset.active = '1'; li.dataset.buyer = p.buyer ? '1' : '0';
+    const input = Object.assign(document.createElement('input'), { type: 'hidden', name: 'exclude', value: p.id });
+    const text = Object.assign(document.createElement('span'), { textContent: personLabel(p) });
+    const x = Object.assign(document.createElement('button'), { type: 'button', textContent: '×' });
+    x.dataset.outRemove = ''; x.setAttribute('aria-label', `Put ${p.email} back in`);
+    li.append(input, text, x);
+    outList.append(li);
+    outSearch.value = ''; clearResults(); outSearch.focus(); syncCount();
+  };
+  let outTimer; let outSeq = 0;
+  const findPeople = async () => {
+    const q = outSearch.value.trim(); const seq = ++outSeq;
+    if (!q) return clearResults();
+    const res = await fetch(`/admin/campaigns/people?q=${encodeURIComponent(q)}`);
+    if (!res.ok || seq !== outSeq) return;
+    const taken = new Set(outItems().map((li) => li.dataset.id));
+    const people = (await res.json()).filter((p) => !taken.has(String(p.id)));
+    if (seq !== outSeq) return;
+    outResults.replaceChildren(...people.map((p) => {
+      const li = document.createElement('li');
+      const b = Object.assign(document.createElement('button'), { type: 'button', textContent: personLabel(p) });
+      b.addEventListener('click', () => { outSeq++; leaveOut(p); });
+      li.append(b); return li;
+    }));
+    if (!people.length) outResults.append(Object.assign(document.createElement('li'), { className: 'none', textContent: 'No one else on your list matches.' }));
+    outResults.hidden = false;
+  };
+  outSearch?.addEventListener('input', () => { clearTimeout(outTimer); outTimer = setTimeout(findPeople, 200); });
+  // Enter picks the first match instead of submitting the whole form.
+  outSearch?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); outResults.querySelector('button')?.click(); }
+    if (e.key === 'Escape') { outSeq++; clearResults(); }
+  });
+  outList?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-out-remove]');
+    if (b) { b.closest('li').remove(); syncCount(); }
+  });
 
   // "Upload my own…" pictures
   document.querySelectorAll('[data-image-select]').forEach((sel) => {
@@ -297,7 +368,8 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
   // Confirm before sending to everyone
   document.querySelector('[data-confirm-send]')?.addEventListener('click', (e) => {
     const n = countEl?.textContent ?? '';
-    if (!confirm(`Send this email to ${n} people now? This can’t be undone.`)) e.preventDefault();
+    const left = outItems().length;
+    if (!confirm(`Send this email to ${n} people now?${left ? ` You’re leaving out ${left}.` : ''} This can’t be undone.`)) e.preventDefault();
   });
   document.querySelectorAll('form[data-confirm]').forEach((f) =>
     f.addEventListener('submit', (e) => { if (!confirm(f.dataset.confirm)) e.preventDefault(); }),
@@ -334,6 +406,16 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
   .swatch:has(input:checked) { background: #000; color: #fff; }
   .swatch:has(input:focus-visible) { outline: 3px solid var(--purple); outline-offset: 2px; }
   .band-fields { margin-top: 14px; }
+  .out-results, .out-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .out-results { border: 2px solid #000; border-radius: 10px; overflow: hidden; background: #fff; }
+  .out-results[hidden], .out-list:empty { display: none; }
+  .out-results :global(button) { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 9px 12px; font: 500 14px var(--font-body); color: #000; cursor: pointer; overflow-wrap: anywhere; }
+  .out-results :global(button:hover), .out-results :global(button:focus-visible) { background: var(--lime); }
+  .out-results :global(.none) { padding: 9px 12px; font-size: 14px; color: var(--muted); }
+  .out-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .out-list :global(li) { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; border: 2px solid #000; border-radius: 99px; padding: 3px 6px 3px 12px; font-size: 14px; font-weight: 600; background: var(--lime); }
+  .out-list :global(span) { overflow-wrap: anywhere; min-width: 0; }
+  .out-list :global(button) { border: 0; background: none; font: 700 18px/1 var(--font-body); color: #000; cursor: pointer; padding: 2px 6px; }
   .send-panel { display: grid; gap: 14px; background: var(--citron); }
   .send-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
   .send-row .field { flex: 1 1 220px; margin: 0; }

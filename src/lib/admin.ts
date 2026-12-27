@@ -82,7 +82,7 @@ const FLASH: Record<string, string> = {
   'campaign-resumed': 'Sending again.',
   'missing-subject': 'Please add a subject line.',
   'bad-schedule': 'Pick a time in the future to send it.',
-  'no-audience': 'Nobody is on that list yet, so there’s no one to send to.',
+  'no-audience': 'There’s no one to send to: that list is empty, or everyone on it is left out.',
   'locked': 'This campaign has already been sent, so it can’t be changed. Duplicate it to send something similar.',
 };
 export function flash(url: URL): { ok?: string; err?: string } {

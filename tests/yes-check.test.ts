@@ -17,3 +17,18 @@ describe('yes check', () => {
     expect(looksLikeBot('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1')).toBe(false);
   });
 });
+
+describe('unsubscribe headers', () => {
+  it('lets Gmail and Yahoo offer one-tap unsubscribe, only when there is a link', async () => {
+    const { buildEmail } = await import('../src/lib/email/mailer');
+    const { WELCOME } = await import('../src/lib/email/presets');
+    const m = buildEmail('a@example.com', 'Hi', '', WELCOME.content, { token: 't1' });
+    expect(m.headers).toEqual({
+      'List-Unsubscribe': '<https://jio.example/unsubscribe?token=t1>',
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    });
+    expect(m.text).toContain('Unsubscribe: https://jio.example/unsubscribe?token=t1');
+    expect(m.html).toContain('/unsubscribe?token=t1');
+    expect(buildEmail('a@example.com', 'Hi', '', WELCOME.content, {}).headers).toBeUndefined();
+  });
+});
