@@ -99,7 +99,7 @@ export const PRESETS: Record<string, { label: string; description: string; subje
 
 /** Sent automatically to new newsletter subscribers. */
 export const WELCOME = {
-  subject: 'Welcome aboard, Juicer 🍊',
+  subject: 'Welcome aboard, friend 🍊',
   preheader: 'Welcome to clarity.',
   content: {
     theme: 'lime', headline: 'Welcome aboard', subheadline: '', image: 'cover',

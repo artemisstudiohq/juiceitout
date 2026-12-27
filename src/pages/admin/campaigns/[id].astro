@@ -200,7 +200,7 @@ const STATUS: Record<string, string> = { draft: 'Draft', scheduled: `Scheduled f
 
         <section class="panel">
           <h2>Message</h2>
-          <div class="field"><label for="greeting">Greeting</label><input id="greeting" name="greeting" maxlength="120" value={content.greeting} /><p class="hint">{'{name}'} becomes each person’s first name (or “Juicer” if we don’t know it).</p></div>
+          <div class="field"><label for="greeting">Greeting</label><input id="greeting" name="greeting" maxlength="120" value={content.greeting} /><p class="hint">{'{name}'} becomes each person’s first name (or “friend” if we don’t know it).</p></div>
           <div class="field"><label for="body">Main text</label><textarea id="body" name="body" rows="8">{content.body}</textarea><p class="hint">Leave an empty line between paragraphs. **bold**, _italic_ and [link text](https://…) work.</p></div>
         </section>
 

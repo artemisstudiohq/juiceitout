@@ -8,7 +8,7 @@ export const GET: APIRoute = async ({ params, url, locals }) => {
     .first<{ preheader: string; content_json: string }>();
   if (!c) return new Response('Not found', { status: 404 });
   const html = renderEmail(JSON.parse(c.content_json) as EmailContent, {
-    siteUrl: url.origin, preheader: c.preheader, name: locals.admin?.name || 'Juicer', unsubscribeUrl: `${url.origin}/unsubscribe`,
+    siteUrl: url.origin, preheader: c.preheader, name: locals.admin?.name, unsubscribeUrl: `${url.origin}/unsubscribe`,
   });
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
 };
