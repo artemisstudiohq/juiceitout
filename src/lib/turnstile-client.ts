@@ -6,6 +6,7 @@ interface Turnstile {
 declare global { interface Window { turnstile?: Turnstile } }
 
 const SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const TICK = 'Please tick the box to show you’re human.';
 let loading: Promise<Turnstile> | undefined;
 
 function load(): Promise<Turnstile> {
@@ -25,7 +26,7 @@ export function guardForm(box: HTMLElement) {
   const form = box.closest('form');
   if (!form) return;
   const note = box.querySelector<HTMLElement>('[data-note]')!;
-  let widget: string | undefined, starting = false, token = '', waiting = false;
+  let widget: string | undefined, starting = false, token = '', waiting = false, ticking = false;
 
   const say = (text: string) => { note.textContent = text; note.hidden = !text; };
   const failed = () => {
@@ -45,7 +46,8 @@ export function guardForm(box: HTMLElement) {
           say('');
           if (waiting) { waiting = false; form!.requestSubmit(); }
         },
-        'before-interactive-callback': () => { if (waiting) say('Please tick the box to show you’re human.'); },
+        'before-interactive-callback': () => { ticking = true; if (waiting) say(TICK); },
+        'after-interactive-callback': () => { ticking = false; },
         'expired-callback': () => { token = ''; },
         'error-callback': () => { token = ''; failed(); return true; },
       });
@@ -63,7 +65,7 @@ export function guardForm(box: HTMLElement) {
     e.preventDefault();
     e.stopImmediatePropagation();
     waiting = true;
-    say('Checking you’re human…');
+    say(ticking ? TICK : 'Checking you’re human…');
     void start();
   }, { capture: true });
 }
