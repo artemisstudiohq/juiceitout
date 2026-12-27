@@ -61,6 +61,16 @@ describe('confirming a newsletter sign-up', () => {
     expect(pending('old@example.com')).toBeUndefined();
   });
 
+  it('puts someone who was left out of sends back in once they confirm, not before', async () => {
+    await subscribe(db, 'g@example.com', '', 'newsletter');
+    sql.exec("UPDATE subscribers SET left_out_at = '2026-12-27T00:00:00.000Z'");
+    expect(await requestJoin(db, 'g@example.com', '', 'newsletter')).toBe(true);
+    expect(person('g@example.com').left_out_at).not.toBeNull();
+    await confirmJoin(db, pending('g@example.com').token);
+    expect(person('g@example.com').left_out_at).toBeNull();
+    expect(await audienceCount(db, 'all')).toBe(1);
+  });
+
   it('asks someone who unsubscribed to confirm again, and an old link cannot re-add them', async () => {
     await requestJoin(db, 'b@example.com', '', 'newsletter');
     const { token } = pending('b@example.com');

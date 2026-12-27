@@ -29,13 +29,13 @@ export const CONFIRM_EMAIL = {
   }),
 };
 
-/** Saves a sign-up that still has to be confirmed. Returns false when the person is already on the list. */
+/** Saves a sign-up that still has to be confirmed. Returns false when there is nothing to confirm (already on the list). */
 export async function requestJoin(db: D1Database, email: string, name: string, source: SignupSource): Promise<boolean> {
   const address = email.trim().toLowerCase();
-  const existing = await db.prepare('SELECT status, unsubscribe_token FROM subscribers WHERE email = ?').bind(address)
-    .first<{ status: string; unsubscribe_token: string }>();
-  // Only people who unsubscribed can come back; an address that bounced stays off the list.
-  if (existing && existing.status !== 'unsubscribed') return false;
+  const existing = await db.prepare('SELECT status, unsubscribe_token, left_out_at FROM subscribers WHERE email = ?').bind(address)
+    .first<{ status: string; unsubscribe_token: string; left_out_at: string | null }>();
+  // People who unsubscribed or were left out of sends can come back by confirming; an address that bounced stays off.
+  if (existing && existing.status !== 'unsubscribed' && !(existing.status === 'subscribed' && existing.left_out_at)) return false;
   await db.prepare(
     `INSERT INTO pending_signups (email, name, source, token) VALUES (?, ?, ?, ?)
      ON CONFLICT(email) DO UPDATE SET source = excluded.source, created_at = ${NOW},
@@ -69,6 +69,8 @@ export async function confirmJoin(db: D1Database, token: string): Promise<{ emai
     .first<{ email: string; name: string; source: SignupSource; token: string }>();
   if (p) {
     const justJoined = await subscribe(db, p.email, p.name, p.source, p.token);
+    // Confirming shows they're real, so they get newsletters again if they had been left out.
+    await db.prepare('UPDATE subscribers SET left_out_at = NULL WHERE email = ? AND left_out_at IS NOT NULL').bind(p.email).run();
     await db.prepare('DELETE FROM pending_signups WHERE token = ?').bind(token).run();
     return { email: p.email, justJoined };
   }

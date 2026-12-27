@@ -81,7 +81,8 @@ Setup: verify the sending domain in Resend, set `EMAIL_FROM` in
 
 Footer sign-ups wait in `pending_signups` until the person uses the link in the
 confirmation email (`/confirm`); Yes Check sign-ups wait until they open the
-workbook from their email. Buyers and people added in the dashboard join
+workbook from their email. Someone who was left out of sends gets them again once
+they confirm. Buyers and people added in the dashboard join
 straight away. Logic: `src/lib/signup.ts`.
 
 Both forms have a Cloudflare Turnstile robot check (`src/lib/turnstile.ts`,
