@@ -73,7 +73,9 @@ if (Astro.request.method === 'POST') {
     const to = str(form, 'test_to', 200).toLowerCase() || me.email;
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return Astro.redirect(`${here}?err=email-failed`, 303);
     try {
-      await sendEmail(emailConfig(), buildEmail(to, `[Test] ${f.subject}`, f.preheader, f.content, { name: me.name, reason: 'This is a test of a Juice It Out campaign.' }));
+      // If the address is on the list, include its real unsubscribe link so the test matches the newsletter.
+      const sub = await db.prepare('SELECT unsubscribe_token FROM subscribers WHERE email = ?').bind(to).first<{ unsubscribe_token: string }>();
+      await sendEmail(emailConfig(), buildEmail(to, `[Test] ${f.subject}`, f.preheader, f.content, { name: me.name, token: sub?.unsubscribe_token, reason: 'This is a test of a Juice It Out campaign.' }));
       return Astro.redirect(`${here}?ok=test-sent`, 303);
     } catch (e) {
       console.error('test email failed', e);

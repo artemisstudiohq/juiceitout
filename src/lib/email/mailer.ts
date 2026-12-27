@@ -35,7 +35,10 @@ export function buildEmail(
     to, subject,
     html: renderEmail(content, opts),
     text: renderText(content, opts),
-    headers: opts.unsubscribeUrl ? { 'List-Unsubscribe': `<${opts.unsubscribeUrl}>` } : undefined,
+    // Both headers together give Gmail and Yahoo their one-tap "Unsubscribe" (RFC 8058); it POSTs to the same page.
+    headers: opts.unsubscribeUrl
+      ? { 'List-Unsubscribe': `<${opts.unsubscribeUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }
+      : undefined,
   };
 }
 
