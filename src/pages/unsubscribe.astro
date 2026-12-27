@@ -9,7 +9,9 @@ if (token && Astro.request.method === 'POST') {
     `UPDATE subscribers SET status = 'unsubscribed', unsubscribed_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
      WHERE unsubscribe_token = ?`,
   ).bind(token).run();
-  done = r.meta.changes > 0;
+  // Also covers someone who asked for the workbook but hasn't opened it yet.
+  const p = await env.DB.prepare('DELETE FROM pending_signups WHERE token = ?').bind(token).run();
+  done = r.meta.changes + p.meta.changes > 0;
 }
 ---
 <Base title="Unsubscribe">

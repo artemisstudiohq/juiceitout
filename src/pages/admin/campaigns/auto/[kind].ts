@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { env } from '../../../../lib/env';
+import { CONFIRM_EMAIL } from '../../../../lib/signup';
 import { getEmailText } from '../../../../lib/yes-check';
 import { renderEmail } from '../../../../lib/email/template';
 import { WELCOME, orderDeliveredEmail, orderReceivedEmail, type OrderForEmail } from '../../../../lib/email/presets';
@@ -21,6 +22,10 @@ const SAMPLE: OrderForEmail = {
 
 export const GET: APIRoute = async ({ params, url }) => {
   const kind = params.kind;
+  if (kind === 'confirm') {
+    const html = renderEmail(CONFIRM_EMAIL.content('/confirm'), { siteUrl: url.origin, preheader: CONFIRM_EMAIL.preheader, reason: CONFIRM_EMAIL.reason });
+    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8' } });
+  }
   const m = kind === 'welcome' ? WELCOME : kind === 'yes-check' ? await getEmailText(env.DB) : kind === 'received' ? orderReceivedEmail(SAMPLE) : kind === 'delivered' ? orderDeliveredEmail(SAMPLE) : null;
   const toList = kind === 'welcome' || kind === 'yes-check';
   if (!m) return new Response('Not found', { status: 404 });

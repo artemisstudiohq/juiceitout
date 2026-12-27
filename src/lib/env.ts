@@ -18,6 +18,9 @@ export interface Env {
   /** e.g. "Juice It Out <hello@juiceitouthub.com>" — the domain must be verified in Resend. */
   EMAIL_FROM?: string;
   EMAIL_REPLY_TO?: string;
+  /** Cloudflare Turnstile robot check on the sign-up forms. The check is off until both are set. */
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
 }
 
 export const env = cfEnv as unknown as Env;

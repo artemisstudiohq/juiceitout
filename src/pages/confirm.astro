@@ -1,0 +1,47 @@
+---
+import Base from '../layouts/Base.astro';
+import { env } from '../lib/env';
+import { inBackground, sendWelcome } from '../lib/email/mailer';
+import { confirmJoin } from '../lib/signup';
+
+// The link in the confirmation email. Joining happens on a POST, which the page sends by itself:
+// mail scanners that only fetch the link don't confirm anybody.
+const url = Astro.url;
+const token = url.searchParams.get('token') ?? '';
+if (Astro.request.method === 'POST') {
+  const joined = token ? await confirmJoin(env.DB, token) : null;
+  if (joined?.justJoined) inBackground(Astro.locals, sendWelcome(env.DB, joined.email));
+  return Astro.redirect(joined ? '/confirm?done=1' : '/confirm?expired=1', 303);
+}
+const done = url.searchParams.has('done');
+const asking = !done && !url.searchParams.has('expired') && token !== '';
+---
+<Base title={done ? 'You’re on the list' : 'Confirm your email'}>
+  <section class="container narrow page">
+    {done ? (
+      <>
+        <h1>You’re on the list</h1>
+        <p>Your email is confirmed. Look out for the next Juice It Out newsletter.</p>
+        <a class="btn" href="/products/ideas-journal">Meet the journal</a>
+      </>
+    ) : asking ? (
+      <>
+        <h1>Confirm your email</h1>
+        <p>Tap the button to join the Juice It Out list.</p>
+        <form method="post" data-confirm><button class="btn" type="submit">Confirm my email</button></form>
+      </>
+    ) : (
+      <>
+        <h1>That link has expired</h1>
+        <p>Please sign up again with the form at the bottom of this page and we’ll send you a new one.</p>
+      </>
+    )}
+  </section>
+</Base>
+<script>
+  document.querySelector<HTMLFormElement>('[data-confirm]')?.requestSubmit();
+</script>
+<style>
+  h1 { margin-bottom: 12px; }
+  .btn { margin-top: 20px; }
+</style>

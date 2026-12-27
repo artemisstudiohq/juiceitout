@@ -1,5 +1,6 @@
 ---
 import Admin from '../../layouts/Admin.astro';
+import PendingSignups from '../../components/PendingSignups.astro';
 import { env } from '../../lib/env';
 import { fmtDate, str } from '../../lib/admin';
 import { newToken } from '../../lib/db';
@@ -141,6 +142,7 @@ const typeLink = (t: string) => `/admin/subscribers?${new URLSearchParams({ ...(
       <button class="abtn" type="submit">Add to list</button>
     </form>
   </details>
+  <PendingSignups />
   <nav class="tabs" aria-label="Show">
     {[['all', 'Everyone'], ['subscribers', 'Subscribers who haven’t bought'], ['buyers', 'Buyers'], ['left-out', 'Left out']].map(([k, l]) => (
       <a href={typeLink(k)} aria-current={type === k ? 'page' : undefined}>{l}</a>

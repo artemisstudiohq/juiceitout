@@ -1,4 +1,5 @@
 ---
+import RobotCheck from './RobotCheck.astro';
 const status = Astro.url.searchParams.get('subscribed');
 const year = new Date().getFullYear();
 const links = [
@@ -27,7 +28,9 @@ const links = [
           <input id="news-email" type="email" name="email" required placeholder="Enter your email" autocomplete="email" />
           <button type="submit">Subscribe</button>
         </div>
-        {status === '1' && <p class="msg" role="status">Thanks, you're on the list.</p>}
+        <RobotCheck />
+        {status === 'check' && <p class="msg" role="status"><b>Check your inbox.</b> Tap the link in our email to join the list. Can’t see it? Look in spam or promotions. If you’re already on the list, you’re all set.</p>}
+        {status === 'robot' && <p class="msg" role="alert">The robot check didn’t go through. Please try again.</p>}
         {status === 'invalid' && <p class="msg" role="alert">Please enter a valid email.</p>}
       </form>
     </div>

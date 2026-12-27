@@ -24,6 +24,7 @@ arrive; the update is idempotent.
 - `products`, `orders`, `order_items`, `payment_events`: journal sales.
 - `posts`: blog (Markdown body, draft/published, scheduled `published_at`).
 - `announcements`: site-wide banner with optional start/end dates.
+- `pending_signups`: sign-ups that haven't confirmed their email yet.
 - `subscribers`, `campaigns`, `campaign_sends`: email list, campaigns and the send queue.
 - `admin_users`, `admin_sessions`, `login_attempts`: dashboard sign-in.
 - `contact_messages`: Contact page inbox.
@@ -69,12 +70,23 @@ table-based HTML with inline styles; images in `public/email/`, rebuilt with
   batches of 100: the Send button sends the first batch, then the every-minute
   cron in `src/worker.ts` carries on (about 500 a minute) and starts scheduled
   campaigns. Each email has a personal unsubscribe link and `List-Unsubscribe`.
-- **Automatic emails**: welcome (new footer sign-up), order received (when
+- **Automatic emails**: confirm your email (new footer sign-up), welcome (once confirmed), order received (when
   Paystack confirms payment), order delivered (button on a shipped order).
 
 Setup: verify the sending domain in Resend, set `EMAIL_FROM` in
 `wrangler.jsonc`, and `npx wrangler secret put RESEND_API_KEY`. Locally,
 `RESEND_API_KEY=log` prints emails to the console instead of sending.
+
+### Joining the list
+
+Footer sign-ups wait in `pending_signups` until the person uses the link in the
+confirmation email (`/confirm`); Yes Check sign-ups wait until they open the
+workbook from their email. Buyers and people added in the dashboard join
+straight away. Logic: `src/lib/signup.ts`.
+
+Both forms have a Cloudflare Turnstile robot check (`src/lib/turnstile.ts`,
+`src/components/RobotCheck.astro`). Set `TURNSTILE_SITE_KEY` in `wrangler.jsonc`
+and `npx wrangler secret put TURNSTILE_SECRET_KEY`; the check is off without them.
 
 ## Pages
 
