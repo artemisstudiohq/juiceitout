@@ -23,6 +23,8 @@ arrive; the update is idempotent.
 
 - `products`, `orders`, `order_items`, `payment_events`: journal sales.
 - `posts`: blog (Markdown body, draft/published, scheduled `published_at`).
+- `post_comments`, `comment_likes`, `post_likes`: comments (replies one level deep) and likes. Comments with a link wait for approval.
+- `post_views`, `post_clicks`: visits and taps per post, by a random browser id. No IP addresses or names. Signed-in admins aren't counted.
 - `announcements`: site-wide banner with optional start/end dates.
 - `subscribers`, `campaigns`, `campaign_sends`: email list, campaigns and the send queue.
 - `admin_users`, `admin_sessions`, `login_attempts`: dashboard sign-in.
@@ -39,6 +41,8 @@ cross-site form posts.
 | `/admin` | Overview: orders to ship, sales this month and all time, stock, banner |
 | `/admin/orders` | Filter by status, search, open an order, mark shipped (with tracking), notes, refunds/cancel, re-check payment with Paystack, CSV export |
 | `/admin/posts` | Blog: Markdown editor with toolbar, cover and inline image upload to R2, draft / publish / schedule, admin-only preview |
+| `/admin/posts/<id>/stats` | Numbers for one post: visitors, views, read to the end, link taps, shares, where people came from; tagged links to share |
+| `/admin/comments` | Blog comments: reply as the team, approve, hide, delete |
 | `/admin/announcements` | Site banner: add, edit, schedule (start/end), switch on/off |
 | `/admin/messages` | Contact form inbox: reply by email, mark read, archive |
 | `/admin/campaigns` | Email campaigns: presets from the designs, live preview, test, send or schedule |

@@ -8,19 +8,22 @@ const { title, active = '', bare = false } = Astro.props;
 const admin = Astro.locals.admin;
 const { ok, err } = flash(Astro.url);
 
-let toShip = 0, newMessages = 0;
+let toShip = 0, newMessages = 0, newComments = 0;
 if (admin) {
   const c = await env.DB.prepare(
     `SELECT (SELECT COUNT(*) FROM orders WHERE status = 'paid') AS ship,
-            (SELECT COUNT(*) FROM contact_messages WHERE status = 'new') AS msgs`,
-  ).first<{ ship: number; msgs: number }>();
+            (SELECT COUNT(*) FROM contact_messages WHERE status = 'new') AS msgs,
+            (SELECT COUNT(*) FROM post_comments WHERE status = 'held' OR (seen_at IS NULL AND status = 'visible')) AS comments`,
+  ).first<{ ship: number; msgs: number; comments: number }>();
   toShip = c?.ship ?? 0;
   newMessages = c?.msgs ?? 0;
+  newComments = c?.comments ?? 0;
 }
 const nav = [
   { href: '/admin', key: 'home', label: 'Overview' },
   { href: '/admin/orders', key: 'orders', label: 'Orders', count: toShip },
   { href: '/admin/posts', key: 'posts', label: 'Blog' },
+  { href: '/admin/comments', key: 'comments', label: 'Comments', count: newComments },
   { href: '/admin/testimonials', key: 'testimonials', label: 'Testimonials' },
   { href: '/admin/announcements', key: 'banner', label: 'Site banner' },
   { href: '/admin/messages', key: 'messages', label: 'Messages', count: newMessages },

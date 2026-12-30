@@ -205,7 +205,7 @@ export function newPostEmail(p: { slug: string; title: string; excerpt: string; 
       body: `We just published a new post on the blog.${p.excerpt ? `\n\n${p.excerpt}` : ''}`,
       band: null,
       closing: 'Grab a cup of something nice and give it a read.',
-      button: { text: 'Read the post', url: `/blog/${p.slug}` }, signoff: SIGNOFF,
+      button: { text: 'Read the post', url: `/blog/${p.slug}?from=email` }, signoff: SIGNOFF,
     } satisfies EmailContent,
   };
 }

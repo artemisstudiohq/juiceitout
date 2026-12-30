@@ -1,0 +1,29 @@
+---
+/** The comment form; `reply` is the smaller one that opens under a comment. */
+import { MAX_COMMENT } from '../../lib/comments';
+interface Props { reply?: boolean }
+const { reply = false } = Astro.props;
+const p = reply ? 'reply' : 'comment';
+---
+<form class:list={['comment-form', { reply }]} data-comment-form novalidate>
+  <div class="field"><label for={`${p}-name`}>Your name</label><input id={`${p}-name`} name="name" maxlength="60" autocomplete="name" required /></div>
+  <div class="field"><label for={`${p}-body`}>{reply ? 'Your reply' : 'Your comment'}</label><textarea id={`${p}-body`} name="body" rows={reply ? 3 : 4} maxlength={MAX_COMMENT} required></textarea></div>
+  <div class="hp" aria-hidden="true"><label>Website <input name="website" tabindex="-1" autocomplete="off" /></label></div>
+  <p class="note" data-note role="status" hidden></p>
+  <div class="send">
+    <button class="btn" type="submit">{reply ? 'Post reply' : 'Post comment'}</button>
+    {reply && <button class="cancel" type="button" data-cancel>Cancel</button>}
+  </div>
+</form>
+<style>
+  .comment-form { border: var(--border); border-radius: 20px; background: var(--lilac); padding: clamp(16px, 3vw, 24px); }
+  .reply { border-width: 2px; border-radius: 16px; background: var(--sky); padding: 16px; }
+  .field { margin-bottom: 12px; }
+  textarea { resize: vertical; }
+  .btn { font-size: 17px; padding: 11px 18px; min-width: 0; }
+  .send { display: flex; gap: 16px; align-items: center; }
+  .cancel { background: none; border: 0; padding: 10px 4px; font: 700 15px var(--font-ui); color: #000; text-decoration: underline; cursor: pointer; }
+  .note { border: 2px solid #000; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; color: #000; background: var(--mint); }
+  .note.bad { background: var(--salmon); }
+  .hp { position: absolute; left: -9999px; }
+</style>

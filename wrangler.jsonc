@@ -39,5 +39,11 @@
 
   "previews": { "kv_namespaces": [{ "binding": "SESSION", "id": "e4b08e5ac6824e869cc7c39ca1596db1" }] },
 
-  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "juiceitout-media" }]
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "juiceitout-media" }],
+
+  // Per IP address, per minute. Many phones in Nigeria share one address, so these are roomy.
+  "ratelimits": [
+    { "name": "BLOG_WRITE_LIMIT", "namespace_id": "7301", "simple": { "limit": 30, "period": 60 } },
+    { "name": "BLOG_EVENT_LIMIT", "namespace_id": "7302", "simple": { "limit": 300, "period": 60 } }
+  ]
 }

@@ -1,0 +1,32 @@
+---
+/** One comment. Also rendered empty inside a <template>, which the browser fills in when someone posts. */
+import type { Comment } from '../../lib/comments';
+interface Props { c?: Comment }
+const { c } = Astro.props;
+const date = c ? new Date(c.created_at).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' }) : 'Just now';
+---
+<article class={`comment ${c?.is_team ? 'team' : ''}`} id={c && `comment-${c.id}`} data-comment={c?.id ?? ''} tabindex="-1">
+  <header><b data-name>{c?.name}</b>{c?.is_team ? <span class="badge">Team</span> : null}<span class="when">{date}</span></header>
+  <p class="text"><span class="to" data-to hidden={!c?.reply_to_name}>{c?.reply_to_name && `@${c.reply_to_name}`}</span> <span data-text>{c?.body}</span></p>
+  <div class="tools">
+    <button type="button" data-like="comment" aria-pressed="false" aria-label="Like this comment"><span aria-hidden="true" class="heart">♥</span> <span data-count>{c?.likes ?? 0}</span></button>
+    <button type="button" data-reply>Reply</button>
+  </div>
+</article>
+<style>
+  .comment { border: 2px solid #000; border-radius: 16px; background: #fff; padding: 14px 16px; overflow-wrap: anywhere; }
+  .comment:focus { outline: 3px solid var(--purple); outline-offset: 2px; }
+  .comment.team { background: var(--citron); }
+  header { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: #000; }
+  .badge { background: var(--purple); color: #fff; border-radius: 99px; font-size: 12px; font-weight: 700; padding: 1px 10px; }
+  .when { font-size: 14px; color: #5f5f5f; }
+  .text { margin: 6px 0 10px; line-height: 1.6; color: #222; }
+  .text [data-text] { white-space: pre-wrap; }
+  .to { color: var(--purple); font-weight: 700; }
+  .tools { display: flex; gap: 8px; }
+  button { min-height: 40px; padding: 4px 14px; border: 2px solid #000; border-radius: 99px; background: #fff; color: #000; font: 700 14px var(--font-ui); cursor: pointer; }
+  button:hover { background: var(--lime); }
+  .heart { color: #8a8a8a; }
+  [aria-pressed='true'] { background: var(--blush); }
+  [aria-pressed='true'] .heart { color: #d6004f; }
+</style>

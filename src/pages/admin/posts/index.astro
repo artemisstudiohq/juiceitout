@@ -5,9 +5,14 @@ import { fmtDate } from '../../../lib/admin';
 
 const posts = (await env.DB.prepare(
   `SELECT id, slug, title, status, published_at, updated_at,
-     CASE WHEN status = 'published' AND published_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 1 ELSE 0 END AS scheduled
+     CASE WHEN status = 'published' AND published_at > strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 1 ELSE 0 END AS scheduled,
+     (SELECT COUNT(DISTINCT visitor) FROM post_views v WHERE v.post_id = posts.id) AS visitors,
+     (SELECT COUNT(*) FROM post_views v WHERE v.post_id = posts.id) AS views,
+     (SELECT COUNT(DISTINCT visitor) FROM post_clicks k WHERE k.post_id = posts.id AND k.kind = 'link') AS clickers,
+     (SELECT COUNT(*) FROM post_likes l WHERE l.post_id = posts.id) AS likes,
+     (SELECT COUNT(*) FROM post_comments c WHERE c.post_id = posts.id AND c.status = 'visible' AND c.is_team = 0) AS comments
    FROM posts ORDER BY COALESCE(published_at, updated_at) DESC`,
-).all<{ id: number; slug: string; title: string; status: string; published_at: string | null; updated_at: string; scheduled: number }>()).results;
+).all<{ id: number; slug: string; title: string; status: string; published_at: string | null; updated_at: string; scheduled: number; visitors: number; views: number; clickers: number; likes: number; comments: number }>()).results;
 const pill = (p: (typeof posts)[number]) =>
   p.status === 'published' ? (p.scheduled ? ['purple', 'Scheduled'] : ['green', 'Live']) : p.status === 'archived' ? ['grey', 'Hidden'] : ['grey', 'Draft'];
 ---
@@ -22,7 +27,7 @@ const pill = (p: (typeof posts)[number]) =>
     ) : (
       <div class="table-wrap">
         <table class="list">
-          <thead><tr><th>Title</th><th>Status</th><th>Goes live</th><th>Last edited</th><th></th></tr></thead>
+          <thead><tr><th>Title</th><th>Status</th><th>Goes live</th><th class="num">Visitors</th><th class="num">Views</th><th class="num">Tapped a link</th><th class="num">Likes</th><th class="num">Comments</th><th></th></tr></thead>
           <tbody>
             {posts.map((p) => {
               const [tone, label] = pill(p);
@@ -31,8 +36,12 @@ const pill = (p: (typeof posts)[number]) =>
                   <td><a class="row-link" href={`/admin/posts/${p.id}`}>{p.title}</a><br /><span class="small muted">/blog/{p.slug}</span></td>
                   <td><span class={`pill ${tone}`}>{label}</span></td>
                   <td class="small">{p.status === 'published' ? fmtDate(p.published_at) : '—'}</td>
-                  <td class="small">{fmtDate(p.updated_at)}</td>
-                  <td class="num">{p.status === 'published' && !p.scheduled
+                  <td class="num"><b>{p.visitors}</b></td>
+                  <td class="num">{p.views}</td>
+                  <td class="num">{p.clickers}</td>
+                  <td class="num">{p.likes}</td>
+                  <td class="num">{p.comments ? <a href={`/admin/comments?post=${p.id}`}>{p.comments}</a> : 0}</td>
+                  <td class="num">{p.status === 'published' && !p.scheduled && <><a class="small" href={`/admin/posts/${p.id}/stats`}>Numbers</a><br /></>}{p.status === 'published' && !p.scheduled
                     ? <a class="small" href={`/blog/${p.slug}`} target="_blank" rel="noopener">View ↗</a>
                     : <a class="small" href={`/admin/posts/${p.id}/preview`} target="_blank" rel="noopener">Preview ↗</a>}</td>
                 </tr>
