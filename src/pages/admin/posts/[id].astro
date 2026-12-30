@@ -100,6 +100,7 @@ const live = post?.status === 'published' && post.published_at && post.published
 <Admin title={isNew ? 'New blog post' : 'Edit blog post'} active="posts">
   <div slot="actions" class="actions">
     <a class="abtn light" href="/admin/posts">← All posts</a>
+    {live && <a class="abtn" href={`/admin/posts/${post!.id}/stats`}>Numbers and sharing</a>}
     {post && (live
       ? <a class="abtn light" href={`/blog/${post.slug}`} target="_blank" rel="noopener">View on site ↗</a>
       : <a class="abtn light" href={`/admin/posts/${post.id}/preview`} target="_blank" rel="noopener">Preview ↗</a>)}
@@ -207,7 +208,7 @@ const live = post?.status === 'published' && post.published_at && post.published
   </form>
 
   {post && (
-    <form method="post" class="delete" data-confirm="Delete this post? This can’t be undone.">
+    <form method="post" class="delete" data-confirm="Delete this post, with its comments and visitor numbers? This can’t be undone.">
       <input type="hidden" name="action" value="delete" />
       <button class="abtn danger sm" type="submit">Delete post</button>
     </form>

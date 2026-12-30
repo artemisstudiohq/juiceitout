@@ -1,0 +1,98 @@
+---
+/** Numbers for one blog post, and ready-made links for sharing it. */
+import Admin from '../../../../layouts/Admin.astro';
+import ViewsChart from '../../../../components/ViewsChart.astro';
+import { env } from '../../../../lib/env';
+import { fmtDate } from '../../../../lib/admin';
+import { siteUrl } from '../../../../lib/email/mailer';
+import { bars, lagosDay, postStats } from '../../../../lib/post-stats';
+
+const db = env.DB;
+const post = await db.prepare('SELECT id, slug, title, status, published_at FROM posts WHERE id = ?').bind(Number(Astro.params.id) || 0)
+  .first<{ id: number; slug: string; title: string; status: string; published_at: string | null }>();
+if (!post) return Astro.redirect('/admin/posts?err=not-found', 303);
+
+const RANGES: Record<string, { label: string; days: number }> = { '7': { label: 'Last 7 days', days: 7 }, '30': { label: 'Last 30 days', days: 30 }, all: { label: 'All time', days: 0 } };
+const asked = Astro.url.searchParams.get('range') ?? 'all';
+const range = asked in RANGES ? asked : 'all';
+const today = lagosDay(new Date());
+const from = RANGES[range].days ? lagosDay(new Date(Date.now() - (RANGES[range].days - 1) * 864e5)) : '';
+const s = await postStats(db, post.id, from && new Date(`${from}T00:00:00+01:00`).toISOString());
+const t = s.totals;
+const chart = bars(s.days, from || s.days[0]?.day || today, today);
+const pct = (n: number) => (t.visitors ? ` (${Math.round((n / t.visitors) * 100)}%)` : '');
+const live = post.status === 'published' && !!post.published_at && post.published_at <= new Date().toISOString();
+const url = `${siteUrl()}/blog/${post.slug}`;
+const places = [['WhatsApp', 'whatsapp'], ['Instagram', 'instagram'], ['Facebook', 'facebook'], ['X (Twitter)', 'x'], ['TikTok', 'tiktok']];
+const lists = [
+  { title: 'Where people came from', rows: s.sources, unit: 'Visitors', other: 'Views', value: (r: { people: number; n: number }) => [r.people, r.n], empty: 'Nothing yet.' },
+  { title: 'Links people tapped in the post', rows: s.links, unit: 'Taps', other: 'People', value: (r: { people: number; n: number }) => [r.n, r.people], empty: 'No taps yet. Links you add to the post show up here once someone taps one.' },
+  { title: 'Share buttons used', rows: s.shares, unit: 'Taps', other: 'People', value: (r: { people: number; n: number }) => [r.n, r.people], empty: 'Nobody has used the share buttons yet.' },
+];
+---
+<Admin title="Post numbers" active="posts">
+  <div slot="actions" class="actions">
+    <a class="abtn light" href="/admin/posts">← All posts</a>
+    <a class="abtn light" href={`/admin/posts/${post.id}`}>Edit post</a>
+    <a class="abtn light" href={`/admin/comments?post=${post.id}`}>Comments</a>
+  </div>
+  <p class="post-title"><b>{post.title}</b> <span class="small muted">{live ? `Live since ${fmtDate(post.published_at)}` : 'Not on the site yet'}</span></p>
+  <nav class="tabs" aria-label="Dates">
+    {Object.entries(RANGES).map(([k, r]) => <a href={k === 'all' ? '?' : `?range=${k}`} aria-current={range === k ? 'page' : undefined}>{r.label}</a>)}
+  </nav>
+  <div class="grid stats">
+    <div class="stat"><b>{t.visitors.toLocaleString('en')}</b><span>Visitors (different people)</span></div>
+    <div class="stat"><b>{t.views.toLocaleString('en')}</b><span>Views (times opened)</span></div>
+    <div class="stat"><b>{t.readers.toLocaleString('en')}</b><span>Read to the end{pct(t.readers)}</span></div>
+    <div class="stat"><b>{t.clickers.toLocaleString('en')}</b><span>Tapped a link{pct(t.clickers)}</span></div>
+    <div class="stat"><b>{t.likes.toLocaleString('en')}</b><span>Likes</span></div>
+    <a class="stat" href={`/admin/comments?post=${post.id}`}><b>{t.comments.toLocaleString('en')}</b><span>Comments</span></a>
+    <div class="stat"><b>{t.shares.toLocaleString('en')}</b><span>Shares</span></div>
+  </div>
+  <section class="panel" style="margin-top:20px">
+    <h2>Views over time</h2>
+    {t.views ? <ViewsChart bars={chart} /> : <p class="empty">No visits in this period yet.</p>}
+  </section>
+  {live && (
+    <section class="panel">
+      <h2>Share this post</h2>
+      <p class="small muted">Copy the link made for the place you’re posting it, so you can see below which one brings people in.</p>
+      <div class="actions" style="margin-top:12px">
+        {places.map(([label, tag]) => <button class="abtn light sm" type="button" data-copy={`${url}?from=${tag}`}>{label} link</button>)}
+        <button class="abtn light sm" type="button" data-copy={url}>Plain link</button>
+        <span class="small" role="status" data-copied></span>
+      </div>
+    </section>
+  )}
+  <div class="grid cols-2" style="margin-top:20px">
+    {lists.map((l) => (
+      <section class="panel" style="margin:0">
+        <h2>{l.title}</h2>
+        {l.rows.length === 0 ? <p class="muted small">{l.empty}</p> : (
+          <table class="mini">
+            <thead><tr><th><span class="visually-hidden">Name</span></th><th>{l.unit}</th><th>{l.other}</th></tr></thead>
+            <tbody>{l.rows.map((r) => <tr><td>{r.label}</td><td><b>{l.value(r)[0]}</b></td><td>{l.value(r)[1]}</td></tr>)}</tbody>
+          </table>
+        )}
+      </section>
+    ))}
+  </div>
+  <p class="small muted" style="margin-top:20px">A visitor is one phone or computer, so someone who uses both counts twice. Your own visits aren’t counted while you’re signed in here. We don’t record names or email addresses.</p>
+</Admin>
+<script>
+  const said = document.querySelector<HTMLElement>('[data-copied]');
+  document.querySelectorAll<HTMLButtonElement>('[data-copy]').forEach((b) => b.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(b.dataset.copy!);
+      said!.textContent = `${b.textContent} copied.`;
+    } catch { prompt('Copy this link:', b.dataset.copy); }
+  }));
+</script>
+<style>
+  .post-title { margin-bottom: 14px; }
+  .post-title b { color: #000; font-size: 17px; margin-right: 8px; }
+  .mini { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .mini th { font-size: 12px; color: #5f5f5f; text-align: right; padding: 4px 0 6px 14px; }
+  .mini td { padding: 8px 0 8px 14px; text-align: right; border-top: 1px solid #e6e3da; vertical-align: top; }
+  .mini td:first-child { text-align: left; padding-left: 0; overflow-wrap: anywhere; }
+</style>

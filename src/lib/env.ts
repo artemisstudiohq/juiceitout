@@ -18,6 +18,9 @@ export interface Env {
   /** e.g. "Juice It Out <hello@juiceitouthub.com>" — the domain must be verified in Resend. */
   EMAIL_FROM?: string;
   EMAIL_REPLY_TO?: string;
+  /** Per-connection limits for comments and likes, and for visit counting. */
+  BLOG_WRITE_LIMIT?: RateLimit;
+  BLOG_EVENT_LIMIT?: RateLimit;
 }
 
 export const env = cfEnv as unknown as Env;

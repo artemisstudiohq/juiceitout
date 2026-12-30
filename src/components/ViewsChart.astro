@@ -1,0 +1,66 @@
+---
+/** Column chart of views over time, with a tooltip and a table of the same numbers. */
+interface Props { bars: { label: string; views: number }[] }
+const { bars } = Astro.props;
+const max = Math.max(...bars.map((b) => b.views));
+// A round top that splits into two whole steps.
+const raw = Math.max(2, max), mag = 10 ** Math.floor(Math.log10(raw));
+const top = [1, 2, 4, 5, 6, 8, 10].map((m) => m * mag).find((n) => n >= raw && n % 2 === 0) ?? 10 * mag;
+const last = bars.length - 1, mid = Math.floor(last / 2);
+---
+<figure>
+  <div class="plot">
+    <div class="ticks" aria-hidden="true">{[top, top / 2, 0].map((n) => <span>{n.toLocaleString('en')}</span>)}</div>
+    <div class="cols" data-views-chart>
+      {bars.map((b) => (
+        <div class="slot" tabindex="0" role="img" aria-label={`${b.label}: ${b.views} views`} data-tip={`${b.label}: ${b.views.toLocaleString('en')} ${b.views === 1 ? 'view' : 'views'}`}>
+          <i style={`height:${(b.views / top) * 100}%`}></i>
+        </div>
+      ))}
+      <span class="tip" hidden aria-hidden="true"></span>
+    </div>
+  </div>
+  <div class="dates" aria-hidden="true">
+    <span>{bars[0].label}</span>{last > 1 && <span>{bars[mid].label}</span>}{last > 0 && <span>{bars[last].label}</span>}
+  </div>
+</figure>
+<details>
+  <summary class="small">See the numbers as a list</summary>
+  <table>
+    <tbody>{[...bars].reverse().map((b) => <tr><th scope="row">{b.label}</th><td>{b.views.toLocaleString('en')}</td></tr>)}</tbody>
+  </table>
+</details>
+<script>
+  document.querySelectorAll<HTMLElement>('[data-views-chart]').forEach((chart) => {
+    const tip = chart.querySelector<HTMLElement>('.tip')!;
+    const show = (e: Event) => {
+      const slot = (e.target as Element).closest<HTMLElement>('[data-tip]');
+      if (!slot) return;
+      tip.textContent = slot.dataset.tip!;
+      tip.hidden = false;
+      const center = slot.offsetLeft + slot.offsetWidth / 2, half = tip.offsetWidth / 2;
+      tip.style.left = `${Math.min(Math.max(center, half), chart.clientWidth - half)}px`;
+    };
+    const hide = () => { tip.hidden = true; };
+    chart.addEventListener('pointerover', show);
+    chart.addEventListener('focusin', show);
+    chart.addEventListener('pointerleave', hide);
+    chart.addEventListener('focusout', hide);
+  });
+</script>
+<style>
+  figure { margin: 24px 0 0; }
+  .plot { display: flex; gap: 10px; height: 200px; }
+  .ticks { display: flex; flex-direction: column; justify-content: space-between; text-align: right; font-size: 12px; line-height: 1; margin-block: -6px; color: #5f5f5f; }
+  .cols { position: relative; flex: 1; min-width: 0; display: flex; border-bottom: 1px solid #b9b6ac; background: linear-gradient(#e6e3da, #e6e3da) 0 0 / 100% 1px no-repeat, linear-gradient(#e6e3da, #e6e3da) 0 50% / 100% 1px no-repeat; }
+  .slot { flex: 1; min-width: 0; display: flex; align-items: flex-end; justify-content: center; padding-inline: 1px; }
+  .slot i { display: block; width: 100%; max-width: 24px; background: var(--purple); border-radius: 4px 4px 0 0; }
+  .slot:hover, .slot:focus { background: rgba(100, 86, 202, .1); outline: 0; }
+  .tip { position: absolute; bottom: calc(100% + 4px); transform: translateX(-50%); background: #000; color: #fff; font-size: 13px; font-weight: 600; padding: 4px 10px; border-radius: 8px; white-space: nowrap; pointer-events: none; }
+  .dates { display: flex; justify-content: space-between; gap: 8px; margin: 6px 0 0 30px; font-size: 12px; color: #5f5f5f; }
+  details { margin-top: 14px; }
+  summary { cursor: pointer; font-weight: 600; }
+  table { border-collapse: collapse; margin-top: 8px; font-size: 14px; }
+  th { text-align: left; font-weight: 500; padding: 4px 24px 4px 0; }
+  td { text-align: right; font-weight: 700; }
+</style>

@@ -1,0 +1,246 @@
+---
+/**
+ * Everything under a blog post: like, share, comments with replies. Its script also counts
+ * the visit, reading to the end, and taps on links in the post (src/lib/post-stats.ts).
+ */
+import CommentForm from './blog/CommentForm.astro';
+import CommentItem from './blog/CommentItem.astro';
+import { env } from '../lib/env';
+import { listThreads, postLikes } from '../lib/comments';
+import { siteUrl } from '../lib/email/mailer';
+
+interface Props { postId: number; slug: string; title: string }
+const { postId, slug, title } = Astro.props;
+const [threads, likes] = await Promise.all([listThreads(env.DB, postId), postLikes(env.DB, postId)]);
+const total = threads.reduce((n, t) => n + 1 + t.replies.length, 0);
+const url = `${siteUrl()}/blog/${slug}`;
+const q = encodeURIComponent;
+const shares = [
+  { label: 'WhatsApp', target: 'WhatsApp', href: `https://wa.me/?text=${q(`${title} ${url}?from=whatsapp`)}` },
+  { label: 'Facebook', target: 'Facebook', href: `https://www.facebook.com/sharer/sharer.php?u=${q(`${url}?from=facebook`)}` },
+  { label: 'X', target: 'X (Twitter)', href: `https://x.com/intent/post?text=${q(title)}&url=${q(`${url}?from=x`)}` },
+];
+---
+<div data-engage data-post={postId} data-url={url} data-title={title}>
+  <span data-post-end aria-hidden="true"></span>
+  <div class="bar">
+    <button class="chip like" type="button" data-like="post" aria-pressed="false" aria-label="Like this post"><span class="heart" aria-hidden="true">♥</span> <span data-count>{likes}</span></button>
+    <div class="share" role="group" aria-label="Share this post">
+      <span class="lead">Share</span>
+      {shares.map((s) => <a class="chip" href={s.href} target="_blank" rel="noopener" data-share={s.target} aria-label={`Share on ${s.target}`}>{s.label}</a>)}
+      <button class="chip" type="button" data-copy>Copy link</button>
+      <button class="chip" type="button" data-native hidden>More…</button>
+    </div>
+  </div>
+
+  <section id="comments" aria-labelledby="comments-title">
+    <h2 id="comments-title">Comments <span class="total" data-total>{total}</span></h2>
+    <CommentForm />
+    <noscript><p>Please turn on JavaScript to leave a comment.</p></noscript>
+    <p class="none" data-none hidden={total > 0}>No comments yet. Be the first to say something.</p>
+    <ol data-threads>
+      {threads.map((t) => (
+        <li data-thread={t.id}>
+          <CommentItem c={t} />
+          <ol data-replies>{t.replies.map((r) => <li><CommentItem c={r} /></li>)}</ol>
+        </li>
+      ))}
+    </ol>
+  </section>
+  <template data-comment-template><CommentItem /></template>
+  <template data-reply-template><CommentForm reply /></template>
+</div>
+
+<script>
+  import { likes, newId, post, visitorId } from '../lib/visitor';
+
+  const root = document.querySelector<HTMLElement>('[data-engage]')!;
+  const postId = Number(root.dataset.post);
+  const one = <T extends HTMLElement>(sel: string, from: Pick<Document, 'querySelector'> = root) => from.querySelector<T>(sel)!;
+
+  // ---------- Counting ----------
+  const view = newId();
+  const track = (type: string, extra: object = {}) =>
+    void post('/api/blog/event', { type, post: postId, visitor: visitorId(), view, ...extra }).catch(() => {});
+
+  const params = new URLSearchParams(location.search);
+  const from = params.get('from') ?? params.get('utm_source') ?? '';
+  // Take the tag off the address, so someone who copies it doesn't pass it on.
+  if (params.has('from')) {
+    params.delete('from');
+    history.replaceState(history.state, '', location.pathname + (params.size ? `?${params}` : '') + location.hash);
+  }
+  const begin = () => {
+    track('view', { from, referrer: document.referrer });
+    // Read to the end: the end of the post was on screen, and the page was open for at least 8 seconds.
+    const opened = Date.now();
+    const seen = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      setTimeout(() => track('read'), Math.max(0, 8000 - (Date.now() - opened)));
+    });
+    seen.observe(one('[data-post-end]'));
+  };
+  // Browsers can load a page before anyone looks at it; wait until it's really on screen.
+  if (document.visibilityState === 'visible') begin();
+  else document.addEventListener('visibilitychange', () => begin(), { once: true });
+
+  const onLink = (e: Event) => {
+    const href = (e.target as Element).closest('a')?.getAttribute('href');
+    if (href) track('link', { target: href });
+  };
+  const body = document.querySelector<HTMLElement>('[data-post-body]');
+  body?.addEventListener('click', onLink);
+  body?.addEventListener('auxclick', (e) => { if (e.button === 1) onLink(e); });
+
+  // ---------- Sharing ----------
+  root.querySelectorAll<HTMLElement>('[data-share]').forEach((a) => a.addEventListener('click', () => track('share', { target: a.dataset.share })));
+  const copy = one<HTMLButtonElement>('[data-copy]');
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(root.dataset.url!);
+      copy.textContent = 'Copied!';
+      setTimeout(() => { copy.textContent = 'Copy link'; }, 2000);
+      track('share', { target: 'Copy link' });
+    } catch { prompt('Copy this link:', root.dataset.url); }
+  });
+  const native = one<HTMLButtonElement>('[data-native]');
+  if ('share' in navigator) {
+    native.hidden = false;
+    native.addEventListener('click', () => {
+      navigator.share({ title: root.dataset.title, url: root.dataset.url }).then(() => track('share', { target: 'Phone share menu' })).catch(() => {});
+    });
+  }
+
+  // ---------- Likes ----------
+  const likeKey = (b: HTMLElement) => {
+    const what = b.dataset.like as 'post' | 'comment';
+    const id = what === 'post' ? postId : Number(b.closest<HTMLElement>('[data-comment]')!.dataset.comment);
+    return { what, id, key: `${what}:${id}` };
+  };
+  const mine = likes.read();
+  root.querySelectorAll<HTMLElement>('[data-like]').forEach((b) => b.setAttribute('aria-pressed', String(mine.has(likeKey(b).key))));
+
+  async function like(b: HTMLButtonElement) {
+    if (b.disabled) return;
+    const { what, id, key } = likeKey(b);
+    const count = one('[data-count]', b);
+    const on = b.getAttribute('aria-pressed') !== 'true', before = Number(count.textContent);
+    const show = (pressed: boolean, n: number) => { b.setAttribute('aria-pressed', String(pressed)); count.textContent = String(Math.max(0, n)); };
+    show(on, before + (on ? 1 : -1));
+    b.disabled = true;
+    try {
+      const res = await post('/api/blog/like', { what, id, on, visitor: visitorId() });
+      if (!res.ok) throw new Error();
+      show(on, ((await res.json()) as { likes: number }).likes);
+      likes.set(key, on);
+    } catch { show(!on, before); }
+    b.disabled = false;
+  }
+
+  // ---------- Comments ----------
+  interface Saved { id: number; parentId: number | null; replyToName: string; name: string; body: string }
+  const NAME = 'jio-comment-name';
+  const savedName = () => { try { return localStorage.getItem(NAME) ?? ''; } catch { return ''; } };
+  const template = one<HTMLTemplateElement>('[data-comment-template]');
+
+  function add(c: Saved) {
+    const existing = document.getElementById(`comment-${c.id}`);
+    if (existing) return existing.focus();
+    const li = document.createElement('li');
+    li.appendChild(template.content.cloneNode(true));
+    const el = one('[data-comment]', li);
+    el.id = `comment-${c.id}`;
+    el.dataset.comment = String(c.id);
+    one('[data-name]', el).textContent = c.name;
+    one('[data-text]', el).textContent = c.body;
+    const to = one('[data-to]', el);
+    to.hidden = !c.replyToName;
+    to.textContent = c.replyToName && `@${c.replyToName}`;
+    if (c.parentId) one(`[data-thread="${c.parentId}"] [data-replies]`).appendChild(li);
+    else {
+      li.dataset.thread = String(c.id);
+      const replies = document.createElement('ol');
+      replies.dataset.replies = '';
+      li.appendChild(replies);
+      const list = one('[data-threads]');
+      list.insertBefore(li, list.firstChild);
+    }
+    one('[data-none]').hidden = true;
+    const total = one('[data-total]');
+    total.textContent = String(Number(total.textContent) + 1);
+    el.focus();
+  }
+
+  function wire(form: HTMLFormElement, replyTo: number | null) {
+    const field = (n: string) => form.elements.namedItem(n) as HTMLInputElement;
+    const note = one('[data-note]', form), button = one<HTMLButtonElement>('[type=submit]', form);
+    const say = (text: string, bad = false) => { note.textContent = text; note.classList.toggle('bad', bad); note.hidden = !text; };
+    field('name').value = savedName();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (button.disabled) return;
+      const missing = ['name', 'body'].find((n) => !field(n).value.trim());
+      if (missing) { say(missing === 'name' ? 'Please add your name.' : 'Please write something first.', true); return field(missing).focus(); }
+      say('');
+      button.disabled = true;
+      try {
+        const res = await post('/api/blog/comment', {
+          post: postId, replyTo, visitor: visitorId(), name: field('name').value, body: field('body').value, website: field('website').value,
+        });
+        const r = (await res.json()) as { error?: string; held?: boolean; comment?: Saved };
+        if (r.error) say(r.error, true);
+        else {
+          try { localStorage.setItem(NAME, field('name').value.trim()); } catch { /* storage is off */ }
+          field('body').value = '';
+          if (r.held) say('Thank you! We check some comments first, so yours will show up once we’ve had a look.');
+          else {
+            if (replyTo) form.remove();
+            add(r.comment!);
+          }
+        }
+      } catch { say('We couldn’t reach the site. Check your connection and try again.', true); }
+      button.disabled = false;
+    });
+  }
+  wire(one<HTMLFormElement>('[data-comment-form]'), null);
+
+  one('#comments').addEventListener('click', (e) => {
+    const t = e.target as Element;
+    if (t.closest('[data-cancel]')) return t.closest('form')!.remove();
+    if (!t.closest('[data-reply]')) return;
+    const comment = t.closest<HTMLElement>('[data-comment]')!;
+    one('[data-threads]').querySelector('form')?.remove(); // one reply form at a time
+    comment.parentElement!.insertBefore(one<HTMLTemplateElement>('[data-reply-template]').content.cloneNode(true), comment.nextSibling);
+    const form = comment.nextElementSibling as HTMLFormElement;
+    wire(form, Number(comment.dataset.comment));
+    (form.elements.namedItem(savedName() ? 'body' : 'name') as HTMLElement).focus();
+  });
+  root.addEventListener('click', (e) => {
+    const b = (e.target as Element).closest<HTMLButtonElement>('[data-like]');
+    if (b) void like(b);
+  });
+</script>
+
+<style>
+  .bar { display: flex; flex-wrap: wrap; gap: 14px 24px; align-items: center; justify-content: space-between; margin-top: clamp(28px, 5vw, 44px); padding-block: 18px; border-block: var(--border); }
+  .share { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .lead { font-weight: 700; color: #000; margin-right: 4px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 6px 16px; border: 2px solid #000; border-radius: 99px; background: #fff; color: #000; font: 700 15px var(--font-ui); text-decoration: none; cursor: pointer; }
+  .chip[hidden] { display: none; }
+  .chip:hover { background: var(--lime); }
+  .like { font-size: 17px; }
+  .heart { color: #8a8a8a; font-size: 1.25em; line-height: 1; }
+  .like[aria-pressed='true'] { background: var(--blush); }
+  .like[aria-pressed='true'] .heart { color: #d6004f; }
+  #comments { margin-top: clamp(28px, 5vw, 44px); scroll-margin-top: 90px; }
+  #comments h2 { font-size: clamp(26px, 3.4vw, 34px); margin-bottom: 16px; }
+  .total { display: inline-block; min-width: 1.7em; text-align: center; padding: 0 8px; border: 2px solid #000; border-radius: 99px; background: var(--lime); font-size: .6em; line-height: 1.6; vertical-align: middle; }
+  .none { margin-top: 20px; }
+  ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  [data-threads] { margin-top: 24px; gap: 20px; }
+  /* Some of these lists are made in the browser, so they don't carry Astro's scope. */
+  [data-threads] :global(li) { display: grid; gap: 12px; min-width: 0; }
+  [data-threads] :global([data-replies]) { list-style: none; display: grid; gap: 12px; margin: 0; padding: 0 0 0 clamp(16px, 4vw, 32px); border-left: 3px solid #000; margin-left: 10px; }
+  [data-threads] :global([data-replies]:empty) { display: none; }
+</style>
